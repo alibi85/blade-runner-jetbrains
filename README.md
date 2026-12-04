@@ -64,7 +64,7 @@ Functions, keywords, types, numbers, constants, operators, and brackets radiate 
 
 ## Also Available For
 
-[Neovim](https://github.com/alibi85/blade-runner.nvim) · [Zed](https://github.com/alibi85/blade-runner-zed) · [VS Code](https://github.com/alibi85/blade-runner-vscode) · [Meslo Glow](https://github.com/alibi85/meslo-glow)
+[Neovim](https://github.com/alibi85/blade-runner.nvim) · [Zed](https://github.com/alibi85/blade-runner-zed) · [VS Code](https://github.com/alibi85/blade-runner-vscode)
 
 &nbsp;
 
