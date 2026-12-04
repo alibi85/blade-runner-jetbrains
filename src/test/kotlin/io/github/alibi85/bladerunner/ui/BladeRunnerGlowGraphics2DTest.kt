@@ -77,7 +77,7 @@ class BladeRunnerGlowGraphics2DTest {
     @Test
     fun selectiveGlowPaintsHaloForAccentsAndZeroDiffForCrispTokens() {
         for (scale in listOf(1.0, 2.0)) {
-            // Glowing tokens: Widest teal, Strong pink, Balanced gold, Subtle yellow, Shimmer blue
+            // Glowing tokens: Widest teal, Strong pink/yellow, Balanced gold, Shimmer blue
             for ((name, rgb) in listOf(
                 "teal" to 0x72E7CC,
                 "pink" to 0xFF83A8,
@@ -255,5 +255,51 @@ class BladeRunnerGlowGraphics2DTest {
         val out = File(outPath)
         out.parentFile?.mkdirs()
         ImageIO.write(img, "PNG", out)
+    }
+
+    @Test
+    fun uprightYellowBuiltinsGlowStrongerThanItalicAnnotations() {
+        fun renderHaloEnergy(style: Int): Long {
+            val image = BufferedImage(180, 64, BufferedImage.TYPE_INT_ARGB)
+            val base = image.createGraphics()
+            base.color = Color(0x141A28)
+            base.fillRect(0, 0, image.width, image.height)
+            val atlas = GlyphGlowAtlas()
+            val state = BladeRunnerSettings.State(enabled = true)
+            val glow = BladeRunnerGlowGraphics2D(
+                graphics = base,
+                atlas = atlas,
+                settings = { state },
+                isActive = { true },
+                target = GlowTarget.EDITOR,
+                isWideGamut = { _, _ -> false },
+            )
+            glow.font = Font(Font.MONOSPACED, style, 16)
+            glow.color = Color(0xFEF998)
+            glow.drawString("make", 24, 42)
+            base.dispose()
+
+            var energy = 0L
+            for (y in 0 until image.height) {
+                for (x in 0 until image.width) {
+                    val rgb = image.getRGB(x, y)
+                    val r = (rgb ushr 16) and 0xFF
+                    val g = (rgb ushr 8) and 0xFF
+                    val b = rgb and 0xFF
+                    // Count halo pixels strictly outside the bright glyph core
+                    if (maxOf(r, g, b) < 120) {
+                        energy += maxOf(r - 0x14, 0) + maxOf(g - 0x1A, 0)
+                    }
+                }
+            }
+            return energy
+        }
+
+        val upright = renderHaloEnergy(Font.PLAIN)
+        val italic = renderHaloEnergy(Font.ITALIC)
+        assertTrue(
+            "Expected upright #FEF998 (STRONG) halo energy ($upright) > italic #FEF998 (SUBTLE) ($italic)",
+            upright > (italic * 1.25).toLong(),
+        )
     }
 }

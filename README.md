@@ -53,7 +53,7 @@ Functions, keywords, types, numbers, constants, operators, and brackets radiate 
 | Built-in Type | <img src="assets/palette/builtin.png" alt="string no glow vs glow" width="198" height="32"> | `#FF876D` | Strong |
 | Number | <img src="assets/palette/number.png" alt="2019 no glow vs glow" width="198" height="32"> | `#FF5266` | Strong |
 | Type / Interface | <img src="assets/palette/type.png" alt="Tyrell no glow vs glow" width="198" height="32"> | `#FFD088` | Balanced |
-| Attribute / Escape | <img src="assets/palette/attribute.png" alt="@inline no glow vs glow" width="198" height="32"> | `#FEF998` | Subtle |
+| Attribute / Built-in | <img src="assets/palette/attribute.png" alt="@inline no glow vs glow" width="198" height="32"> | `#FEF998` | Subtle / Strong |
 | Operator / Bracket | <img src="assets/palette/operator.png" alt=":= { } no glow vs glow" width="198" height="32"> | `#55A2FF` | Shimmer |
 | String | <img src="assets/palette/string.png" alt="SELECT string" width="198" height="32"> | `#FCEEA8` | — |
 | Property / Field | <img src="assets/palette/property.png" alt=".nexus" width="198" height="32"> | `#AEE6FC` | — |

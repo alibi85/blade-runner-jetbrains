@@ -26,13 +26,13 @@ object BladeRunnerPalette {
         /** Functions, methods, headings, tags, JSON/YAML/TOML keys, ANSI green/cyan. */
         WIDEST(moatR = 0.070f, moatK = 1.95f, outerR = 0.500f, outerGain = 1.650f),
 
-        /** Keywords, built-in types, numbers, special vars, diagnostics, ANSI red/magenta. */
+        /** Keywords, built-ins, booleans, built-in types, numbers, diagnostics, ANSI red/magenta. */
         STRONG(moatR = 0.085f, moatK = 2.50f, outerR = 0.460f, outerGain = 1.150f),
 
         /** Custom types, interfaces, modules, labels, active line number, ANSI yellow. */
         BALANCED(moatR = 0.080f, moatK = 2.95f, outerR = 0.420f, outerGain = 0.950f),
 
-        /** Builtins, booleans, annotations/decorators, escapes, regex, inline code. */
+        /** Italic annotations, decorators, doc tags, and CSS pseudo-selectors. */
         SUBTLE(moatR = 0.075f, moatK = 2.80f, outerR = 0.380f, outerGain = 0.760f),
 
         /** Operators and brackets. */
@@ -63,15 +63,25 @@ object BladeRunnerPalette {
         0xFFD088 to GlowTier.BALANCED, // gold: types, interfaces, modules, labels
         0xF0B040 to GlowTier.BALANCED, // amber: active line number, ANSI yellow
 
-        // Subtle
-        0xFEF998 to GlowTier.SUBTLE, // yellow: builtins, booleans, annotations, escapes, regex, inline code
+        // Yellow — upright builtins/booleans/constants are STRONG (matching Zed 475);
+        // italic annotations/decorators/doc tags resolve to SUBTLE (465) in tierFor().
+        0xFEF998 to GlowTier.STRONG,
 
         // Shimmer
         0x55A2FF to GlowTier.SHIMMER, // blue: operators, brackets
     )
 
-    /** Returns the calibrated [GlowTier] for [argb], or `null` if this token must stay crisp. */
-    fun tierFor(argb: Int): GlowTier? = glowTiersByRgb[argb and 0xFFFFFF]
+    private const val YELLOW_HEX: Int = 0xFEF998
+
+    /**
+     * Returns the calibrated [GlowTier] for [argb] (and font slant [isItalic]),
+     * or `null` if this token must stay sharp.
+     */
+    fun tierFor(argb: Int, isItalic: Boolean = false): GlowTier? {
+        val rgb = argb and 0xFFFFFF
+        if (rgb == YELLOW_HEX && isItalic) return GlowTier.SUBTLE
+        return glowTiersByRgb[rgb]
+    }
 
     /** Returns true if [schemeName] is the bundled Blade Runner scheme or a user-customized copy of it. */
     fun isBladeRunnerScheme(schemeName: String?): Boolean {

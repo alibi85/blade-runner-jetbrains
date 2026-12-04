@@ -9,6 +9,7 @@ import io.github.alibi85.bladerunner.render.MacDisplayGamutDetector
 import io.github.alibi85.bladerunner.settings.BladeRunnerSettings
 import java.awt.AlphaComposite
 import java.awt.Color
+import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.GraphicsConfiguration
@@ -56,10 +57,10 @@ class BladeRunnerGlowGraphics2D(
     private fun isTargetEnabled(state: BladeRunnerSettings.State): Boolean =
         state.enabled && isActive() && target != GlowTarget.UI
 
-    private fun currentGlowingTier(): BladeRunnerPalette.GlowTier? {
+    private fun currentGlowingTier(targetFont: Font? = font): BladeRunnerPalette.GlowTier? {
         val color = paint as? Color ?: return null
         if (color.alpha == 0) return null
-        return BladeRunnerPalette.tierFor(color.rgb)
+        return BladeRunnerPalette.tierFor(color.rgb, isItalic = targetFont?.isItalic == true)
     }
 
     private fun compensatedPaintOrNull(): Color? {
@@ -154,7 +155,7 @@ class BladeRunnerGlowGraphics2D(
     override fun drawGlyphVector(g: GlyphVector, x: Float, y: Float) {
         val state = settings()
         if (isTargetEnabled(state)) {
-            val tier = currentGlowingTier()
+            val tier = currentGlowingTier(g.font)
             if (tier != null) {
                 paintSelectiveHalo(g, x, y, tier)
             }

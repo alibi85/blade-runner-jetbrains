@@ -18,7 +18,10 @@ class BladeRunnerPaletteTest {
         assertEquals(GlowTier.STRONG, BladeRunnerPalette.tierFor(0xFF5266))
         assertEquals(GlowTier.BALANCED, BladeRunnerPalette.tierFor(0xFFD088))
         assertEquals(GlowTier.BALANCED, BladeRunnerPalette.tierFor(0xF0B040))
-        assertEquals(GlowTier.SUBTLE, BladeRunnerPalette.tierFor(0xFEF998))
+        assertEquals(GlowTier.STRONG, BladeRunnerPalette.tierFor(0xFEF998))
+        assertEquals(GlowTier.STRONG, BladeRunnerPalette.tierFor(0xFEF998, isItalic = false))
+        assertEquals(GlowTier.SUBTLE, BladeRunnerPalette.tierFor(0xFEF998, isItalic = true))
+        assertEquals(GlowTier.WIDEST, BladeRunnerPalette.tierFor(0x20C8B0, isItalic = true))
         assertEquals(GlowTier.SHIMMER, BladeRunnerPalette.tierFor(0x55A2FF))
     }
 
