@@ -2,11 +2,7 @@
   <img src="assets/hero.png" alt="Blade Runner selective neon glow preview" width="100%">
 </p>
 
-&nbsp;
-
 A neon-noir theme with multi-tier selective syntactic glow inspired by *Blade Runner* (1982).
-
-&nbsp;
 
 - **Native glow engine** — Renders directly through Java2D on macOS, Linux, and Windows with any font and HiDPI scaling.
 - **Display P3 & rainbow brackets** — Per-monitor Display P3 fidelity on macOS and built-in 6-color rainbow brackets that yield to third-party plugins.
@@ -24,11 +20,7 @@ A neon-noir theme with multi-tier selective syntactic glow inspired by *Blade Ru
   <img src="assets/tier-strip.png" alt="5-tier glow scale: Widest, Strong, Balanced, Subtle, Shimmer" width="100%">
 </p>
 
-&nbsp;
-
 Functions, keywords, types, numbers, constants, operators, and brackets radiate with a calibrated optical halo and tight dark sharpening moat. Variables, properties, strings, and comments stay unblurred for long reading sessions.
-
-&nbsp;
 
 `View → Appearance → Blade Runner Glow` toggles neon glow anytime.
 

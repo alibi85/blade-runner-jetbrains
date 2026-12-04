@@ -5,10 +5,8 @@
 
     <description><![CDATA[
     <p><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/hero.png" alt="Blade Runner selective neon glow preview" width="800"/></p>
-    <br/>
 
     <p>A neon-noir theme with multi-tier selective syntactic glow inspired by <i>Blade Runner</i> (1982).</p>
-    <br/>
 
     <ul>
       <li><b>Native glow engine</b> &mdash; Renders directly through Java2D on macOS, Linux, and Windows with any font and HiDPI scaling.</li>
@@ -20,10 +18,8 @@
     <h3>Neon Glow</h3>
     <p><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/glow-compare.png" alt="Glow off vs Glow on comparison" width="800"/></p>
     <p><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/tier-strip.png" alt="5-tier glow scale: Widest, Strong, Balanced, Subtle, Shimmer" width="800"/></p>
-    <br/>
 
     <p>Functions, keywords, types, numbers, constants, operators, and brackets radiate with a calibrated optical halo and tight dark sharpening moat. Variables, properties, strings, and comments stay unblurred for long reading sessions.</p>
-    <br/>
 
     <p>Toggle glow anytime via <b>View &rarr; Appearance &rarr; Blade Runner Glow</b>.</p>
     <br/>
