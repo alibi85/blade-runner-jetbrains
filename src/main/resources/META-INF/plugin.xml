@@ -50,11 +50,8 @@
       </tbody>
     </table>
 
-    <h3>Notes &amp; Compatibility</h3>
-    <ul>
-      <li>Supports JetBrains IDEs <b>2025.3+</b> built on the Islands Dark UI theme (IntelliJ IDEA, GoLand, PyCharm, WebStorm, CLion, Rider, RustRover, DataGrip, PhpStorm, RubyMine, Android Studio).</li>
-      <li>Automatically pauses glow in <b>Power Save Mode</b> and defers rainbow brackets when a third-party Rainbow Brackets plugin is active.</li>
-    </ul>
+    <h3>Compatibility</h3>
+    <p>Works on JetBrains IDEs <b>2025.3+</b> built on the Islands Dark UI theme (IntelliJ IDEA, GoLand, PyCharm, WebStorm, CLion, Rider, RustRover, DataGrip, PhpStorm, RubyMine, Android Studio).</p>
 
     <h3>Also Available For</h3>
     <p>

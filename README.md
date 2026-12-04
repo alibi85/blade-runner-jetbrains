@@ -56,10 +56,9 @@ Functions, keywords, types, numbers, constants, operators, and brackets radiate 
 | Link Text | <img src="assets/palette/link-text.png" alt="[docs]" width="198" height="32"> | `#FF6090` | — |
 | Link URI | <img src="assets/palette/link-uri.png" alt="tyrell.io no glow vs glow" width="198" height="32"> | `#20C8B0` | Widest |
 
-## Notes & Compatibility
+## Compatibility
 
-- Works on JetBrains IDEs **2025.3+** built on the Islands Dark UI theme (IntelliJ IDEA, GoLand, PyCharm, WebStorm, CLion, Rider, RustRover, DataGrip, PhpStorm, RubyMine, Android Studio).
-- Automatically pauses glow in **Power Save Mode** and defers rainbow brackets when a third-party Rainbow Brackets plugin is enabled.
+Works on JetBrains IDEs **2025.3+** built on the Islands Dark UI theme (IntelliJ IDEA, GoLand, PyCharm, WebStorm, CLion, Rider, RustRover, DataGrip, PhpStorm, RubyMine, Android Studio).
 
 ## Also Available For
 
