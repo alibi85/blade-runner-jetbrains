@@ -10,7 +10,7 @@
 
     <ul>
       <li><b>Native glow engine</b> &mdash; Renders directly through Java2D on macOS, Linux, and Windows with any font and HiDPI scaling.</li>
-      <li><b>Selective glow</b> &mdash; Functions, keywords, types, numbers, constants, operators, and brackets glow; variables, properties, strings, and comments stay crisp.</li>
+      <li><b>Selective glow</b> &mdash; Functions, keywords, types, numbers, constants, operators, and brackets glow; variables, properties, strings, and comments stay sharp.</li>
       <li><b>Display P3 &amp; rainbow brackets</b> &mdash; Per-monitor Display P3 fidelity on macOS and built-in 6-color rainbow brackets that yield to third-party plugins.</li>
       <li><b>Theme-locked</b> &mdash; Glow automatically turns off when switching to another theme or entering Power Save Mode.</li>
     </ul>
@@ -42,11 +42,11 @@
       <tr><td>Type / Interface</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/type.png" alt="Tyrell no glow vs glow" width="198" height="32"/></td><td><code>#FFD088</code></td><td>Balanced</td></tr>
       <tr><td>Attribute / Escape</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/attribute.png" alt="@inline no glow vs glow" width="198" height="32"/></td><td><code>#FEF998</code></td><td>Subtle</td></tr>
       <tr><td>Operator / Bracket</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/operator.png" alt=":= { } no glow vs glow" width="198" height="32"/></td><td><code>#55A2FF</code></td><td>Shimmer</td></tr>
-      <tr><td>String</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/string.png" alt="SELECT string" width="198" height="32"/></td><td><code>#FCEEA8</code></td><td>&mdash; (stays crisp)</td></tr>
-      <tr><td>Property / Field</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/property.png" alt=".nexus" width="198" height="32"/></td><td><code>#AEE6FC</code></td><td>&mdash; (stays crisp)</td></tr>
-      <tr><td>Foreground / Var</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/foreground.png" alt="deckard" width="198" height="32"/></td><td><code>#E8EEF5</code></td><td>&mdash; (stays crisp)</td></tr>
-      <tr><td>Comment</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/comment.png" alt="// note" width="198" height="32"/></td><td><code>#606870</code></td><td>&mdash; (stays crisp)</td></tr>
-      <tr><td>Link Text</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/link-text.png" alt="[docs]" width="198" height="32"/></td><td><code>#FF6090</code></td><td>&mdash; (stays crisp)</td></tr>
+      <tr><td>String</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/string.png" alt="SELECT string" width="198" height="32"/></td><td><code>#FCEEA8</code></td><td>&mdash; (stays sharp)</td></tr>
+      <tr><td>Property / Field</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/property.png" alt=".nexus" width="198" height="32"/></td><td><code>#AEE6FC</code></td><td>&mdash; (stays sharp)</td></tr>
+      <tr><td>Foreground / Var</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/foreground.png" alt="deckard" width="198" height="32"/></td><td><code>#E8EEF5</code></td><td>&mdash; (stays sharp)</td></tr>
+      <tr><td>Comment</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/comment.png" alt="// note" width="198" height="32"/></td><td><code>#606870</code></td><td>&mdash; (stays sharp)</td></tr>
+      <tr><td>Link Text</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/link-text.png" alt="[docs]" width="198" height="32"/></td><td><code>#FF6090</code></td><td>&mdash; (stays sharp)</td></tr>
       <tr><td>Link URI</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/link-uri.png" alt="tyrell.io no glow vs glow" width="198" height="32"/></td><td><code>#20C8B0</code></td><td>Widest</td></tr>
       </tbody>
     </table>
