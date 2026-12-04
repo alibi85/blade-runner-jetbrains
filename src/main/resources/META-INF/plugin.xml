@@ -1,0 +1,104 @@
+<idea-plugin>
+    <id>io.github.alibi85.bladerunner</id>
+    <name>Blade Runner</name>
+    <vendor url="https://github.com/alibi85/blade-runner-jetbrains">Jonah Purinton</vendor>
+
+    <description><![CDATA[
+    <p><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/hero.png" alt="Blade Runner selective neon glow preview" width="800"/></p>
+
+    <p>A neon-noir theme with multi-tier selective syntactic glow inspired by <i>Blade Runner</i> (1982).</p>
+
+    <ul>
+      <li><b>Native glow engine</b> &mdash; Renders directly through Java2D on macOS, Linux, and Windows with any font and HiDPI scaling.</li>
+      <li><b>Selective glow</b> &mdash; Functions, keywords, types, numbers, constants, operators, and brackets glow; variables, properties, strings, and comments stay crisp.</li>
+      <li><b>Display P3 &amp; rainbow brackets</b> &mdash; Per-monitor Display P3 fidelity on macOS and built-in 6-color rainbow brackets that yield to third-party plugins.</li>
+      <li><b>Theme-locked</b> &mdash; Glow automatically turns off when switching to another theme or entering Power Save Mode.</li>
+    </ul>
+
+    <h3>Neon Glow</h3>
+    <p><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/glow-compare.png" alt="Glow off vs Glow on comparison" width="800"/></p>
+    <p><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/tier-strip.png" alt="5-tier glow scale: Widest, Strong, Balanced, Subtle, Shimmer" width="800"/></p>
+    <p>Functions, keywords, types, numbers, constants, operators, and brackets radiate with a calibrated optical halo and tight dark sharpening moat. Variables, properties, strings, and comments stay unblurred for long reading sessions.</p>
+    <p>Toggle glow anytime via <b>View &rarr; Appearance &rarr; Blade Runner Glow</b>.</p>
+
+    <h3>Get Started</h3>
+    <ol>
+      <li>Open <b>Settings &rarr; Plugins &rarr; Marketplace</b>.</li>
+      <li>Search for <b>Blade Runner</b> and click <b>Install</b>.</li>
+      <li>Choose <b>Blade Runner</b> under <b>Settings &rarr; Appearance &amp; Behavior &rarr; Theme</b>.</li>
+    </ol>
+
+    <h3>Syntax Palette</h3>
+    <table>
+      <thead>
+        <tr><th align="left">Scope</th><th align="center">No glow / Glow</th><th align="left">Hex</th><th align="left">Glow tier</th></tr>
+      </thead>
+      <tbody>
+      <tr><td>Background</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/background.png" alt="Background #141A28" width="198" height="32"/></td><td><code>#141A28</code></td><td>&mdash;</td></tr>
+      <tr><td>Function / Method</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/function.png" alt="render() no glow vs glow" width="198" height="32"/></td><td><code>#72E7CC</code></td><td>Widest</td></tr>
+      <tr><td>Keyword</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/keyword.png" alt="return no glow vs glow" width="198" height="32"/></td><td><code>#FF83A8</code></td><td>Strong</td></tr>
+      <tr><td>Built-in Type</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/builtin.png" alt="string no glow vs glow" width="198" height="32"/></td><td><code>#FF876D</code></td><td>Strong</td></tr>
+      <tr><td>Number</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/number.png" alt="2019 no glow vs glow" width="198" height="32"/></td><td><code>#FF5266</code></td><td>Strong</td></tr>
+      <tr><td>Type / Interface</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/type.png" alt="Tyrell no glow vs glow" width="198" height="32"/></td><td><code>#FFD088</code></td><td>Balanced</td></tr>
+      <tr><td>Attribute / Escape</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/attribute.png" alt="@inline no glow vs glow" width="198" height="32"/></td><td><code>#FEF998</code></td><td>Subtle</td></tr>
+      <tr><td>Operator / Bracket</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/operator.png" alt=":= { } no glow vs glow" width="198" height="32"/></td><td><code>#55A2FF</code></td><td>Shimmer</td></tr>
+      <tr><td>String</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/string.png" alt="SELECT string" width="198" height="32"/></td><td><code>#FCEEA8</code></td><td>&mdash; (stays crisp)</td></tr>
+      <tr><td>Property / Field</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/property.png" alt=".nexus" width="198" height="32"/></td><td><code>#AEE6FC</code></td><td>&mdash; (stays crisp)</td></tr>
+      <tr><td>Foreground / Var</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/foreground.png" alt="deckard" width="198" height="32"/></td><td><code>#E8EEF5</code></td><td>&mdash; (stays crisp)</td></tr>
+      <tr><td>Comment</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/comment.png" alt="// note" width="198" height="32"/></td><td><code>#606870</code></td><td>&mdash; (stays crisp)</td></tr>
+      <tr><td>Link Text</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/link-text.png" alt="[docs]" width="198" height="32"/></td><td><code>#FF6090</code></td><td>&mdash; (stays crisp)</td></tr>
+      <tr><td>Link URI</td><td align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/palette/link-uri.png" alt="tyrell.io no glow vs glow" width="198" height="32"/></td><td><code>#20C8B0</code></td><td>Widest</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Notes &amp; Compatibility</h3>
+    <ul>
+      <li>Supports JetBrains IDEs <b>2025.3+</b> built on the Islands Dark UI theme (IntelliJ IDEA, GoLand, PyCharm, WebStorm, CLion, Rider, RustRover, DataGrip, PhpStorm, RubyMine, Android Studio).</li>
+      <li>Automatically pauses glow in <b>Power Save Mode</b> and defers rainbow brackets when a third-party Rainbow Brackets plugin is active.</li>
+    </ul>
+
+    <h3>Also Available For</h3>
+    <p>
+      <a href="https://github.com/alibi85/blade-runner.nvim">Neovim</a> &middot;
+      <a href="https://github.com/alibi85/blade-runner-zed">Zed</a> &middot;
+      <a href="https://github.com/alibi85/blade-runner-vscode">VS Code</a> &middot;
+      <a href="https://github.com/alibi85/meslo-glow">Meslo Glow</a>
+    </p>
+
+    <p align="center"><img src="https://raw.githubusercontent.com/alibi85/blade-runner-jetbrains/main/assets/footer.png" alt="Blade Runner" width="600"/></p>
+    <p align="center"><sub>MIT &copy; Jonah Purinton &middot; Based on the <a href="https://github.com/AhmedAbdulrahman/aylin-vscode-theme">Aylin</a> theme.</sub></p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <themeProvider id="io.github.alibi85.bladerunner.theme" path="/themes/blade-runner.theme.json"/>
+        <highlightingPassFactory implementation="io.github.alibi85.bladerunner.highlighting.RainbowBracketHighlightingPassFactory"/>
+        <postStartupActivity implementation="io.github.alibi85.bladerunner.listeners.BladeRunnerStartupActivity"/>
+    </extensions>
+
+    <applicationListeners>
+        <listener
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerAppActivationListener"
+                topic="com.intellij.openapi.application.ApplicationActivationListener"/>
+        <listener
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerColorsListener"
+                topic="com.intellij.openapi.editor.colors.EditorColorsListener"/>
+        <listener
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerPowerSaveListener"
+                topic="com.intellij.ide.PowerSaveMode$Listener"/>
+        <listener
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerDynamicPluginListener"
+                topic="com.intellij.ide.plugins.DynamicPluginListener"/>
+    </applicationListeners>
+
+    <actions>
+        <action
+                id="io.github.alibi85.bladerunner.ToggleGlow"
+                class="io.github.alibi85.bladerunner.actions.ToggleBladeRunnerGlowAction"
+                text="Blade Runner Glow"
+                description="Toggle Blade Runner selective neon glow">
+            <add-to-group group-id="UIToggleActions" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
