@@ -5,7 +5,6 @@
 A neon-noir theme with multi-tier selective syntactic glow inspired by *Blade Runner* (1982).
 
 - **Native glow engine** — Renders directly through Java2D on macOS, Linux, and Windows with any font and HiDPI scaling.
-- **Selective glow** — Functions, keywords, types, numbers, constants, operators, and brackets glow; variables, properties, strings, and comments stay sharp.
 - **Display P3 & rainbow brackets** — Per-monitor Display P3 fidelity on macOS and built-in 6-color rainbow brackets that yield to third-party plugins.
 - **Theme-locked** — Glow automatically turns off when switching to another theme or entering Power Save Mode.
 
@@ -50,11 +49,11 @@ Functions, keywords, types, numbers, constants, operators, and brackets radiate 
 | Type / Interface | <img src="assets/palette/type.png" alt="Tyrell no glow vs glow" width="198" height="32"> | `#FFD088` | Balanced |
 | Attribute / Escape | <img src="assets/palette/attribute.png" alt="@inline no glow vs glow" width="198" height="32"> | `#FEF998` | Subtle |
 | Operator / Bracket | <img src="assets/palette/operator.png" alt=":= { } no glow vs glow" width="198" height="32"> | `#55A2FF` | Shimmer |
-| String | <img src="assets/palette/string.png" alt="SELECT string" width="198" height="32"> | `#FCEEA8` | — (stays sharp) |
-| Property / Field | <img src="assets/palette/property.png" alt=".nexus" width="198" height="32"> | `#AEE6FC` | — (stays sharp) |
-| Foreground / Var | <img src="assets/palette/foreground.png" alt="deckard" width="198" height="32"> | `#E8EEF5` | — (stays sharp) |
-| Comment | <img src="assets/palette/comment.png" alt="// note" width="198" height="32"> | `#606870` | — (stays sharp) |
-| Link Text | <img src="assets/palette/link-text.png" alt="[docs]" width="198" height="32"> | `#FF6090` | — (stays sharp) |
+| String | <img src="assets/palette/string.png" alt="SELECT string" width="198" height="32"> | `#FCEEA8` | — |
+| Property / Field | <img src="assets/palette/property.png" alt=".nexus" width="198" height="32"> | `#AEE6FC` | — |
+| Foreground / Var | <img src="assets/palette/foreground.png" alt="deckard" width="198" height="32"> | `#E8EEF5` | — |
+| Comment | <img src="assets/palette/comment.png" alt="// note" width="198" height="32"> | `#606870` | — |
+| Link Text | <img src="assets/palette/link-text.png" alt="[docs]" width="198" height="32"> | `#FF6090` | — |
 | Link URI | <img src="assets/palette/link-uri.png" alt="tyrell.io no glow vs glow" width="198" height="32"> | `#20C8B0` | Widest |
 
 ## Notes & Compatibility
