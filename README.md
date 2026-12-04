@@ -77,7 +77,7 @@ Works on JetBrains IDEs **2025.3+** built on the Islands Dark UI theme (IntelliJ
 &nbsp;
 
 <p align="center">
-  <img src="assets/footer.png" alt="Blade Runner" width="600" height="68"><br>
+  <img src="assets/footer.png" alt="Blade Runner" width="800" height="68"><br>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: light)" srcset="assets/badge-mit-light.png"><img src="assets/badge-mit.png" alt="License: MIT" width="98" height="26"></picture></a>
 </p>
 
