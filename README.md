@@ -82,5 +82,5 @@ Works on JetBrains IDEs **2025.3+** built on the Islands Dark UI theme (IntelliJ
 </p>
 
 <p align="center">
-  <sub>Blade Runner is based on the <a href="https://github.com/AhmedAbdulrahman/aylin-vscode-theme">Aylin</a> theme.</sub>
+  <sub>Blade Runner is based on the great <a href="https://github.com/AhmedAbdulrahman/aylin-vscode-theme">Aylin</a> theme</sub>
 </p>
