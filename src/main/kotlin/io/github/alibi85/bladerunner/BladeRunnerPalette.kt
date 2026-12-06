@@ -45,7 +45,7 @@ object BladeRunnerPalette {
         // Widest
         0x72E7CC to GlowTier.WIDEST, // teal: functions, methods, headings, tags, keys
         0x34BA9A to GlowTier.WIDEST, // ANSI green
-        0x20C8D0 to GlowTier.WIDEST, // ANSI cyan
+        0x1DB6BD to GlowTier.WIDEST, // ANSI cyan
         0x20C8B0 to GlowTier.WIDEST, // accent / link destination / git added
 
         // Strong
@@ -56,12 +56,10 @@ object BladeRunnerPalette {
         0xFF0040 to GlowTier.STRONG, // error
         0xFF2870 to GlowTier.STRONG, // cursor / ANSI magenta
         0xF2245C to GlowTier.STRONG, // ANSI red
-        0xFF6488 to GlowTier.STRONG, // ANSI bright red
-        0xFF88B4 to GlowTier.STRONG, // ANSI bright magenta
 
         // Balanced
-        0xFFD088 to GlowTier.BALANCED, // gold: types, interfaces, modules, labels
-        0xF0B040 to GlowTier.BALANCED, // amber: active line number, ANSI yellow
+        0xFFD088 to GlowTier.BALANCED, // gold: types, interfaces, modules, labels, ANSI yellow
+        0xF0B040 to GlowTier.BALANCED, // amber: active line number, git modified, search
 
         // Yellow — upright builtins/booleans/constants are STRONG (matching Zed 475);
         // italic annotations/decorators/doc tags resolve to SUBTLE (465) in tierFor().
