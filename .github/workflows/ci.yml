@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb fontconfig fonts-dejavu-core
-          xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew test \
+          xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew test --rerun \
             --tests "io.github.alibi85.bladerunner.ui.BladeRunnerGlowGraphics2DTest" \
             --tests "io.github.alibi85.bladerunner.render.DeviceScaleTest" \
             --tests "io.github.alibi85.bladerunner.render.MacEditorP3LayerManagerTest" \
@@ -44,7 +44,7 @@ jobs:
         run: |
           foreach ($scale in @("1.25", "1.5")) {
             Write-Host "=== Testing Windows uiScale=$scale ==="
-            .\gradlew.bat test `
+            .\gradlew.bat test --rerun `
               --tests "io.github.alibi85.bladerunner.ui.BladeRunnerGlowGraphics2DTest" `
               --tests "io.github.alibi85.bladerunner.render.DeviceScaleTest" `
               --tests "io.github.alibi85.bladerunner.distribution.ShrunkDistributionTest" `
