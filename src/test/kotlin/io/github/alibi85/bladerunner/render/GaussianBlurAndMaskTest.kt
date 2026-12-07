@@ -127,4 +127,197 @@ class GaussianBlurAndMaskTest {
         assertEquals(null, secondSpace)
         assertEquals(hitsBefore + 1, atlas.hits)
     }
+
+    @Test
+    fun atlasEvictionStressAndRunCacheTooLargeSentinelStayConsistent() {
+        val atlas = GlyphGlowAtlas(maxEntries = 8)
+        val font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+        val frc = FontRenderContext(AffineTransform(), true, true)
+        val gv = font.createGlyphVector(frc, "ABCDEFGH")
+        val rotated = AffineTransform.getRotateInstance(0.15)
+
+        // Stress fast-path Clock eviction + Knuth backward-shift probe chains + slow-cache transformed glyphs
+        for (i in 0 until 200) {
+            val gIdx = i % gv.numGlyphs
+            val rgb = 0x100000 + (i * 7919 and 0x0FFFFF)
+            val tx = if (i % 11 == 0) rotated else null
+            val mask = atlas.getOrRender(gv.getGlyphCode(gIdx), font, rgb, GlowTier.WIDEST, 1f, 100, 100, tx) {
+                gv.getGlyphOutline(gIdx)
+            }
+            assertNotNull(mask)
+            assertTrue("size ${atlas.size} exceeded maxEntries 8", atlas.size <= 8)
+            assertTrue("bytes ${atlas.bytes} went negative", atlas.bytes >= 0L)
+        }
+
+        // getOrRenderRun hit + miss accounting
+        val runAtlas = GlyphGlowAtlas(maxEntries = 64)
+        val word = font.createGlyphVector(frc, "const")
+        val codes = IntArray(word.numGlyphs)
+        val pos = FloatArray(word.numGlyphs * 2)
+        word.getGlyphCodes(0, word.numGlyphs, codes)
+        word.getGlyphPositions(0, word.numGlyphs, pos)
+
+        val run1 = runAtlas.getOrRenderRun(word, word.numGlyphs, codes, pos, font, 0x55A2FF, GlowTier.WIDEST, 1f)
+        assertNotNull(run1)
+        assertTrue(run1 !== GlyphGlowAtlas.RUN_TOO_LARGE)
+        val bytesAfterRun = runAtlas.bytes
+        val missesAfterRun = runAtlas.misses
+        val run2 = runAtlas.getOrRenderRun(word, word.numGlyphs, codes, pos, font, 0x55A2FF, GlowTier.WIDEST, 1f)
+        assertTrue("Second getOrRenderRun should return cached instance", run1 === run2)
+        assertEquals(missesAfterRun, runAtlas.misses)
+        assertEquals(bytesAfterRun, runAtlas.bytes)
+
+        // Long run (30 glyphs @ 3x) exceeds MAX_RUN_WIDTH -> returns RUN_TOO_LARGE without inflating bytes
+        val longWord = font.createGlyphVector(frc, "registerHighlightingPassFactor")
+        val lCodes = IntArray(longWord.numGlyphs)
+        val lPos = FloatArray(longWord.numGlyphs * 2)
+        longWord.getGlyphCodes(0, longWord.numGlyphs, lCodes)
+        longWord.getGlyphPositions(0, longWord.numGlyphs, lPos)
+        val tooWide1 = runAtlas.getOrRenderRun(longWord, longWord.numGlyphs, lCodes, lPos, font, 0x72E7CC, GlowTier.WIDEST, 3f)
+        assertTrue(tooWide1 === GlyphGlowAtlas.RUN_TOO_LARGE)
+        val bytesAfterWide = runAtlas.bytes
+        val missesAfterWide = runAtlas.misses
+        val tooWide2 = runAtlas.getOrRenderRun(longWord, longWord.numGlyphs, lCodes, lPos, font, 0x72E7CC, GlowTier.WIDEST, 3f)
+        assertTrue(tooWide2 === GlyphGlowAtlas.RUN_TOO_LARGE)
+        assertEquals(bytesAfterWide, runAtlas.bytes)
+        assertEquals(missesAfterWide, runAtlas.misses)
+
+        runAtlas.clear()
+        assertEquals(0, runAtlas.size)
+        assertEquals(0L, runAtlas.bytes)
+    }
+
+    @Test
+    fun concurrentAlternatingSigmaBlurDoesNotTearKernelCache() {
+        val w = 48
+        val h = 48
+        val src = FloatArray(w * h)
+        src[(h / 2) * w + (w / 2)] = 1f
+        val sigmas = floatArrayOf(5.95f, 0.98f, 11.9f, 1.4f)
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val threads = (0 until 4).map { t ->
+            Thread {
+                val dst = FloatArray(w * h)
+                val scratch = FloatArray(w * h)
+                try {
+                    for (i in 0 until 400) {
+                        val s = sigmas[(i + t) and 3]
+                        GaussianBlur.separableBounded(src, dst, scratch, w, h, s, 23, 25, 23, 25, zeroOutside = false)
+                    }
+                } catch (e: Throwable) {
+                    errors.add(e)
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join(15_000) }
+        assertTrue("Concurrent blur errors: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun glowMaskThreadWorkspaceUsesOnlyBootstrapClassLoaderAndClears() {
+        val font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+        val frc = FontRenderContext(AffineTransform(), true, true)
+        val gv = font.createGlyphVector(frc, "M")
+        assertNotNull(GlowMaskRenderer.render(gv.getGlyphOutline(0), 14f, GlowTier.WIDEST, 0x72E7CC, 1f))
+
+        val field = GlowMaskRenderer::class.java.getDeclaredField("threadWorkspace")
+        field.isAccessible = true
+        val tl = field.get(GlowMaskRenderer) as ThreadLocal<*>
+        val stored = tl.get()
+        assertNotNull(stored)
+        assertEquals("ThreadLocal container must be JDK-loaded", null, stored!!.javaClass.classLoader)
+        for (slot in (stored as Array<*>)) {
+            if (slot != null) {
+                assertEquals("Workspace slot ${slot.javaClass} must be JDK-loaded", null, slot.javaClass.classLoader)
+            }
+        }
+        GlowMaskRenderer.clearThreadWorkspace()
+        assertEquals(null, tl.get())
+    }
+
+    @Test
+    fun separableBoundedMatchesNaive2DGaussianAndHandlesEdgeDimensionsAndSigmas() {
+        fun naive2D(src: FloatArray, w: Int, h: Int, sigma: Float): FloatArray {
+            val r = GaussianBlur.radius(sigma)
+            if (r == 0) return src.copyOf()
+            val k = GaussianBlur.kernel(sigma)
+            val out = FloatArray(w * h)
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    var sum = 0.0
+                    for (dy in -r..r) {
+                        val sy = y + dy
+                        if (sy < 0 || sy >= h) continue
+                        val wy = k[r + dy].toDouble()
+                        for (dx in -r..r) {
+                            val sx = x + dx
+                            if (sx < 0 || sx >= w) continue
+                            sum += src[sy * w + sx].toDouble() * wy * k[r + dx].toDouble()
+                        }
+                    }
+                    out[y * w + x] = sum.toFloat()
+                }
+            }
+            return out
+        }
+
+        val cases = listOf(
+            Triple(1, 1, 1.5f),
+            Triple(2, 2, 0.8f),
+            Triple(3, 7, 2.2f),
+            Triple(19, 13, 4.1f),
+            Triple(8, 6, 20.0f), // radius > image dimensions
+        )
+        for ((w, h, sigma) in cases) {
+            val src = FloatArray(w * h)
+            src[0] = 1f
+            src[(h - 1) * w + (w - 1)] = 0.7f
+            src[(h / 2) * w + (w / 2)] = 0.5f
+            val dst = FloatArray(w * h) { 99f }
+            val scratch = FloatArray(w * h) { 99f }
+            GaussianBlur.separableBounded(src, dst, scratch, w, h, sigma, 0, w, 0, h, zeroOutside = true)
+            val ref = naive2D(src, w, h, sigma)
+            for (i in ref.indices) {
+                assertEquals("Mismatch at ${w}x$h sigma=$sigma idx=$i", ref[i], dst[i], 1e-5f)
+            }
+        }
+
+        // Degenerate sigmas: 0, negative, NaN, +Infinity must copy without crashing
+        for (bad in floatArrayOf(0f, -2f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val src = floatArrayOf(0.25f, 0.5f, 0.75f, 1.0f)
+            val dst = FloatArray(4)
+            val scratch = FloatArray(4)
+            GaussianBlur.separableBounded(src, dst, scratch, 2, 2, bad, 0, 2, 0, 2, zeroOutside = true)
+            for (i in 0 until 4) assertEquals(src[i], dst[i], 0f)
+        }
+    }
+
+    @Test
+    fun longScrollSoakKeepsAtlasAndFontCachesBounded() {
+        val maxEntries = 64
+        val atlas = GlyphGlowAtlas(maxEntries = maxEntries)
+        val frc = FontRenderContext(AffineTransform(), true, true)
+        val fonts = (0 until 12).map { i ->
+            Font(Font.MONOSPACED, if (i % 2 == 0) Font.PLAIN else Font.ITALIC, 11 + (i % 6))
+        }
+        val words = listOf("const", "export", "return", "public", "static", "readonly", "function", "true", "null", "false")
+        val colors = intArrayOf(0xFF83A8, 0x55A2FF, 0x72E7CC, 0xFEF998, 0xFF876D, 0xFFC782)
+        for (step in 0 until 1200) {
+            val font = fonts[step % fonts.size]
+            val word = words[step % words.size]
+            val rgb = colors[step % colors.size] + (step / 20)
+            val gv = font.createGlyphVector(frc, word)
+            val codes = IntArray(gv.numGlyphs)
+            val pos = FloatArray(gv.numGlyphs * 2)
+            gv.getGlyphCodes(0, gv.numGlyphs, codes)
+            gv.getGlyphPositions(0, gv.numGlyphs, pos)
+            atlas.getOrRenderRun(gv, gv.numGlyphs, codes, pos, font, rgb, GlowTier.WIDEST, 1f)
+            assertTrue("size=${atlas.size} exceeded $maxEntries", atlas.size <= maxEntries)
+            assertTrue("bytes=${atlas.bytes} went negative", atlas.bytes >= 0L)
+        }
+        atlas.clear()
+        assertEquals(0, atlas.size)
+        assertEquals(0L, atlas.bytes)
+    }
 }

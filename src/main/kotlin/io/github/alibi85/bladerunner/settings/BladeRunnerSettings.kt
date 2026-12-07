@@ -13,10 +13,13 @@ import com.intellij.openapi.components.Storage
 )
 class BladeRunnerSettings : PersistentStateComponent<BladeRunnerSettings.State> {
 
-    data class State(
+    class State(
         var enabled: Boolean = true,
         var nativeP3: Boolean = true,
-    )
+    ) {
+        fun copy(enabled: Boolean = this.enabled, nativeP3: Boolean = this.nativeP3): State =
+            State(enabled, nativeP3)
+    }
 
     @Volatile
     private var currentState: State = State()
@@ -24,16 +27,23 @@ class BladeRunnerSettings : PersistentStateComponent<BladeRunnerSettings.State> 
     override fun getState(): State = currentState
 
     override fun loadState(state: State) {
-        currentState = state.copy()
+        val copy = state.copy()
+        currentState = copy
+        cachedState = copy
     }
 
     fun update(transform: State.() -> Unit) {
         val next = currentState.copy()
         next.transform()
         currentState = next
+        cachedState = next
     }
 
     companion object {
+        @Volatile
+        internal var cachedState: State = State()
+
+        @JvmStatic
         fun getInstance(): BladeRunnerSettings =
             ApplicationManager.getApplication().getService(BladeRunnerSettings::class.java)
     }

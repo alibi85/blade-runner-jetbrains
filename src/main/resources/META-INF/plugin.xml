@@ -50,21 +50,22 @@
     <extensions defaultExtensionNs="com.intellij">
         <themeProvider id="io.github.alibi85.bladerunner.theme" path="/themes/blade-runner.theme.json"/>
         <highlightingPassFactory implementation="io.github.alibi85.bladerunner.highlighting.RainbowBracketHighlightingPassFactory"/>
-        <postStartupActivity implementation="io.github.alibi85.bladerunner.listeners.BladeRunnerStartupActivity"/>
+        <highlightingPassFactory implementation="io.github.alibi85.bladerunner.highlighting.KeywordBalanceHighlightingPassFactory"/>
+        <postStartupActivity implementation="io.github.alibi85.bladerunner.listeners.BladeRunnerAppListener"/>
     </extensions>
 
     <applicationListeners>
         <listener
-                class="io.github.alibi85.bladerunner.listeners.BladeRunnerAppActivationListener"
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerAppListener"
                 topic="com.intellij.openapi.application.ApplicationActivationListener"/>
         <listener
-                class="io.github.alibi85.bladerunner.listeners.BladeRunnerColorsListener"
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerAppListener"
                 topic="com.intellij.openapi.editor.colors.EditorColorsListener"/>
         <listener
-                class="io.github.alibi85.bladerunner.listeners.BladeRunnerPowerSaveListener"
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerAppListener"
                 topic="com.intellij.ide.PowerSaveMode$Listener"/>
         <listener
-                class="io.github.alibi85.bladerunner.listeners.BladeRunnerDynamicPluginListener"
+                class="io.github.alibi85.bladerunner.listeners.BladeRunnerAppListener"
                 topic="com.intellij.ide.plugins.DynamicPluginListener"/>
     </applicationListeners>
 

@@ -24,7 +24,7 @@ object MacDisplayGamutDetector {
     private const val DISPLAY_ID_PREFIX = "Display "
 
     internal val defaultCache: DisplayGamutCache = DisplayGamutCache(
-        probe = ::queryMacDisplays,
+        probe = { queryMacDisplays() },
     )
 
     /**
@@ -122,7 +122,7 @@ object MacDisplayGamutDetector {
  */
 internal class DisplayGamutCache(
     private val probe: () -> Map<Long, Boolean>,
-    private val clockNanos: () -> Long = System::nanoTime,
+    private val clockNanos: () -> Long = { System.nanoTime() },
     private val ttlNanos: Long = MacDisplayGamutDetector.DEFAULT_TTL_NANOS,
 ) {
     private class Snapshot(

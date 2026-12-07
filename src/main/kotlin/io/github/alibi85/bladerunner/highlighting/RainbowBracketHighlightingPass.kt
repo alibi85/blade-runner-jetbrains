@@ -11,13 +11,16 @@ import com.intellij.openapi.editor.EditorKind
 import com.intellij.openapi.editor.markup.HighlighterLayer
 import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.RangeHighlighter
+import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiFile
+import com.intellij.psi.tree.IElementType
 import io.github.alibi85.bladerunner.ui.BladeRunnerGlowService
+import java.util.IdentityHashMap
 import java.util.concurrent.CancellationException
 
 /**
@@ -46,15 +49,8 @@ class RainbowBracketHighlightingPassFactory :
         psiFile: PsiFile,
         editor: Editor,
     ): TextEditorHighlightingPass? {
-        if (editor.isDisposed || !isEligibleEditor(editor)) return null
+        if (editor.isDisposed || editor.editorKind == EditorKind.CONSOLE) return null
         return RainbowBracketHighlightingPass(psiFile.project, editor)
-    }
-
-    companion object {
-        fun isEligibleEditor(editor: Editor): Boolean {
-            if (editor.isDisposed) return false
-            return editor.editorKind != EditorKind.CONSOLE
-        }
     }
 }
 
@@ -62,10 +58,6 @@ class RainbowBracketHighlightingPassFactory :
  * Background, cancellable, dumb-aware [TextEditorHighlightingPass] that scans nested
  * brackets off the EDT and incrementally reconciles [RangeHighlighter]s on the editor's
  * [com.intellij.openapi.editor.markup.MarkupModel] during [doApplyInformationToEditor].
- *
- * Uses exclusively stable, public IntelliJ Platform APIs (zero experimental, internal,
- * or deprecated calls) and yields automatically when a third-party Rainbow Brackets plugin
- * is enabled.
  */
 class RainbowBracketHighlightingPass(
     project: Project,
@@ -73,11 +65,11 @@ class RainbowBracketHighlightingPass(
 ) : TextEditorHighlightingPass(project, editor.document, false), DumbAware {
 
     @Volatile
-    private var collectedSpans: List<RainbowBracketScanner.BracketSpan> = emptyList()
+    private var collectedSpans: LongArray = EMPTY_LONG_ARRAY
 
     override fun doCollectInformation(progress: ProgressIndicator) {
         if (myProject.isDisposed || editor.isDisposed) {
-            collectedSpans = emptyList()
+            collectedSpans = EMPTY_LONG_ARRAY
             return
         }
 
@@ -86,28 +78,16 @@ class RainbowBracketHighlightingPass(
             textLength == 0 ||
             textLength > RainbowBracketScanner.MAX_DOCUMENT_LENGTH
         ) {
-            collectedSpans = emptyList()
+            collectedSpans = EMPTY_LONG_ARRAY
             return
         }
 
-        val text = myDocument.charsSequence
         val skipRanges = collectPackedSkipRanges(editor, textLength)
-        val skipCount = skipRanges.size
-        var rangeIdx = 0
-        collectedSpans = RainbowBracketScanner.computeBracketSpans(
-            text = text,
-            checkCanceled = { ProgressManager.checkCanceled() },
-        ) { offset ->
-            while (rangeIdx < skipCount && (skipRanges[rangeIdx] and 0xFFFFFFFFL).toInt() <= offset) {
-                rangeIdx++
-            }
-            if (rangeIdx < skipCount) {
-                val packed = skipRanges[rangeIdx]
-                offset >= (packed ushr 32).toInt() && offset < (packed and 0xFFFFFFFFL).toInt()
-            } else {
-                false
-            }
-        }
+        collectedSpans = RainbowBracketScanner.computeBracketSpansPacked(
+            text = myDocument.charsSequence,
+            skipRanges = skipRanges,
+            checkCanceled = CHECK_CANCELED,
+        )
     }
 
     override fun doApplyInformationToEditor() {
@@ -126,7 +106,7 @@ class RainbowBracketHighlightingPass(
         }
         var ranges = LongArray(64)
         var size = 0
-        val tokenDecisionCache = java.util.IdentityHashMap<com.intellij.psi.tree.IElementType, Boolean>(32)
+        val tokenDecisionCache = IdentityHashMap<IElementType, Boolean>(32)
         var steps = 0
         while (!iterator.atEnd()) {
             if ((steps++ and 1023) == 0) ProgressManager.checkCanceled()
@@ -161,11 +141,11 @@ class RainbowBracketHighlightingPass(
             if (skip) {
                 val clampedEnd = end.coerceAtMost(textLength)
                 if (size > 0 && (ranges[size - 1] and 0xFFFFFFFFL).toInt() >= start) {
-                    val prevStart = (ranges[size - 1] ushr 32)
+                    val prevStart = ranges[size - 1] ushr 32
                     ranges[size - 1] = (prevStart shl 32) or (clampedEnd.toLong() and 0xFFFFFFFFL)
                 } else {
                     if (size == ranges.size) ranges = ranges.copyOf(ranges.size * 2)
-                    ranges[size++] = (start.toLong() shl 32) or (clampedEnd.toLong() and 0xFFFFFFFFL)
+                    ranges[size++] = packRange(start, clampedEnd)
                 }
             }
             iterator.advance()
@@ -175,88 +155,116 @@ class RainbowBracketHighlightingPass(
 
     companion object {
         private val EMPTY_LONG_ARRAY = LongArray(0)
+        private val CHECK_CANCELED: () -> Unit = { ProgressManager.checkCanceled() }
+
         internal val HIGHLIGHTERS_KEY: Key<List<RangeHighlighter>> =
             Key.create("io.github.alibi85.bladerunner.rainbowBracketHighlighters")
 
         private const val LAYER: Int = HighlighterLayer.ADDITIONAL_SYNTAX + 1
 
-        /**
-         * Reconciles [spans] against existing Blade Runner bracket highlighters on [editor],
-         * reusing valid highlighters whose offset and attributes are unchanged to minimize
-         * markup churn on edits.
-         */
+        @JvmStatic
         internal fun applySpansToEditor(
             editor: Editor,
-            spans: List<RainbowBracketScanner.BracketSpan>,
+            spans: LongArray,
+        ) {
+            reconcileRangeHighlighters(
+                editor = editor,
+                storageKey = HIGHLIGHTERS_KEY,
+                layer = LAYER,
+                spans = spans,
+                attrTable = RainbowBracketScanner.PACKED_ATTR_TABLE,
+            )
+        }
+
+        @JvmStatic
+        fun clearEditor(editor: Editor) = clearEditorForKey(editor, HIGHLIGHTERS_KEY)
+
+        @JvmStatic
+        fun clearAllEditors() = clearAllEditorsForKey(HIGHLIGHTERS_KEY)
+
+        /**
+         * Shared incremental range-highlighter reconciliation helper used by both
+         * [RainbowBracketHighlightingPass] and [KeywordBalanceHighlightingPass].
+         */
+        @JvmStatic
+        internal fun reconcileRangeHighlighters(
+            editor: Editor,
+            storageKey: Key<List<RangeHighlighter>>,
+            layer: Int,
+            spans: LongArray,
+            attrTable: Array<TextAttributes>,
         ) {
             if (editor.isDisposed) return
             val markup = editor.markupModel
-            val existing = editor.getUserData(HIGHLIGHTERS_KEY).orEmpty()
+            val existing = editor.getUserData(storageKey).orEmpty()
+            val count = spans.size
 
-            if (spans.isEmpty()) {
+            if (count == 0) {
                 for (hl in existing) {
                     if (hl.isValid) markup.removeHighlighter(hl)
                 }
                 if (existing.isNotEmpty()) {
-                    editor.putUserData(HIGHLIGHTERS_KEY, null)
+                    editor.putUserData(storageKey, null)
                 }
                 return
             }
 
-            // Index reusable valid highlighters by startOffset (only 1-char exact-range highlighters)
             val textLength = editor.document.textLength
-            val reusableByOffset = HashMap<Int, RangeHighlighter>(existing.size * 2)
+            val scheme = editor.colorsScheme
+            val reusable = HashMap<Long, RangeHighlighter>(existing.size * 2)
             for (hl in existing) {
                 if (!hl.isValid) continue
-                if (hl.endOffset - hl.startOffset == 1) {
-                    val prev = reusableByOffset.put(hl.startOffset, hl)
-                    if (prev != null) markup.removeHighlighter(prev)
-                } else {
-                    markup.removeHighlighter(hl)
-                }
+                val key = packRange(hl.startOffset, hl.endOffset)
+                val prev = reusable.put(key, hl)
+                if (prev != null) markup.removeHighlighter(prev)
             }
 
-            val fresh = ArrayList<RangeHighlighter>(spans.size)
-            for (span in spans) {
-                if (span.offset < 0 || span.offset + 1 > textLength) continue
-                val attrs = RainbowBracketScanner.attributesFor(span)
-                val reused = reusableByOffset[span.offset]
-                if (reused != null && reused.getTextAttributes(editor.colorsScheme) == attrs) {
-                    reusableByOffset.remove(span.offset)
+            val fresh = ArrayList<RangeHighlighter>(count)
+            for (i in 0 until count) {
+                val packed = spans[i]
+                val s = (packed ushr 12).toInt()
+                val e = s + ((packed ushr 4).toInt() and 0xFF)
+                if (s < 0 || e > textLength || e <= s) continue
+                val attrs = attrTable[(packed and 0xFL).toInt()]
+                val key = packRange(s, e)
+                val reused = reusable.remove(key)
+                if (reused != null && reused.getTextAttributes(scheme) == attrs) {
                     fresh.add(reused)
                 } else {
-                    if (reused != null) {
-                        reusableByOffset.remove(span.offset)
-                        markup.removeHighlighter(reused)
-                    }
-                    fresh.add(
-                        markup.addRangeHighlighter(
-                            span.offset,
-                            span.offset + 1,
-                            LAYER,
-                            attrs,
-                            HighlighterTargetArea.EXACT_RANGE,
-                        ),
-                    )
+                    if (reused != null) markup.removeHighlighter(reused)
+                    fresh.add(markup.addRangeHighlighter(s, e, layer, attrs, HighlighterTargetArea.EXACT_RANGE))
                 }
             }
 
-            for (stale in reusableByOffset.values) {
+            for (stale in reusable.values) {
                 if (stale.isValid) markup.removeHighlighter(stale)
             }
-            editor.putUserData(HIGHLIGHTERS_KEY, fresh)
+            editor.putUserData(storageKey, fresh)
         }
 
-        fun clearEditor(editor: Editor) {
-            applySpansToEditor(editor, emptyList())
-        }
+        @JvmStatic
+        internal fun packRange(start: Int, end: Int): Long =
+            (start.toLong() shl 32) or (end.toLong() and 0xFFFFFFFFL)
 
-        fun clearAllEditors() {
+        @JvmStatic
+        internal fun clearAllEditorsForKey(storageKey: Key<List<RangeHighlighter>>) {
             for (editor in EditorFactory.getInstance().allEditors) {
                 if (!editor.isDisposed) {
-                    clearEditor(editor)
+                    clearEditorForKey(editor, storageKey)
                 }
             }
         }
+
+        @JvmStatic
+        internal fun clearEditorForKey(editor: Editor, storageKey: Key<List<RangeHighlighter>>) {
+            if (editor.isDisposed) return
+            val existing = editor.getUserData(storageKey) ?: return
+            val markup = editor.markupModel
+            for (hl in existing) {
+                if (hl.isValid) markup.removeHighlighter(hl)
+            }
+            editor.putUserData(storageKey, null)
+        }
+
     }
 }

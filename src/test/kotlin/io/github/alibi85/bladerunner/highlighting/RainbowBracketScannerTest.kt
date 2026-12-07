@@ -98,4 +98,54 @@ class RainbowBracketScannerTest {
         assertTrue(RainbowBracketScanner.isAnyPluginEnabled { it == "izhangzhihao.rainbow.brackets.lite" })
         assertFalse(RainbowBracketScanner.isAnyPluginEnabled { it == "some.unrelated.plugin" })
     }
+
+    @Test
+    fun computeBracketSpansPackedHandlesBoundarySkipsSurrogatesAndCancellation() {
+        fun packSkip(s: Int, e: Int): Long = (s.toLong() shl 32) or (e.toLong() and 0xFFFFFFFFL)
+
+        // Adjacent skip ranges starting at 0, middle skip, UTF-16 surrogate pair emoji around brackets, skip ending at len
+        val code = "[s0][s1](😀{[mid]})][end]"
+        val s0 = 0
+        val e0 = code.indexOf(']') + 1 // [s0]
+        val s1 = e0
+        val e1 = code.indexOf(']', s1) + 1 // [s1]
+        val midS = code.indexOf("[mid]")
+        val midE = midS + "[mid]".length
+        val endS = code.indexOf("[end]")
+        val endE = code.length
+
+        val packed = RainbowBracketScanner.computeBracketSpansPacked(
+            text = code,
+            skipRanges = longArrayOf(packSkip(s0, e0), packSkip(s1, e1), packSkip(midS, midE), packSkip(endS, endE)),
+            checkCanceled = {},
+        )
+        // Expected visible brackets: '(' (0), '{' (1), '}' (1), ')' (0), ']' (unmatched=6)
+        assertEquals(5, packed.size)
+        val offsets = packed.map { (it ushr 12).toInt() }
+        val lens = packed.map { ((it ushr 4) and 0xFFL).toInt() }
+        val attrIdxs = packed.map { (it and 0xFL).toInt() }
+        assertEquals(
+            listOf(code.indexOf('('), code.indexOf('{'), code.indexOf('}'), code.indexOf(')'), code.indexOf("][end]")),
+            offsets,
+        )
+        assertEquals(listOf(1, 1, 1, 1, 1), lens)
+        assertEquals(listOf(0, 1, 1, 0, RainbowBracketScanner.BRACKET_COLORS.size), attrIdxs)
+
+        // Cancellation boundary check at 2048 chars
+        val large = "a".repeat(2048 * 3 + 10)
+        var checks = 0
+        var canceled = false
+        try {
+            RainbowBracketScanner.computeBracketSpansPacked(large, LongArray(0)) {
+                checks++
+                if (checks == 3) throw CancellationException("stop")
+            }
+        } catch (_: CancellationException) {
+            canceled = true
+        }
+        assertTrue(canceled)
+        assertEquals(3, checks)
+
+        assertEquals(0, RainbowBracketScanner.computeBracketSpansPacked("", LongArray(0)) {}.size)
+    }
 }

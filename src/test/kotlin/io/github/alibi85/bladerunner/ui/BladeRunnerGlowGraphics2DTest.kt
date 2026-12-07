@@ -302,4 +302,211 @@ class BladeRunnerGlowGraphics2DTest {
             upright > (italic * 1.25).toLong(),
         )
     }
+
+    @Test
+    fun fractionalHiDpiScalesAndSubpixelTranslationsProduceHaloAndRunParity() {
+        val font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+        for (scale in doubleArrayOf(1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 3.0)) {
+            val w = (220 * scale).toInt() + 4
+            val h = (72 * scale).toInt() + 4
+            fun draw(glow: Boolean, useRun: Boolean): BufferedImage {
+                val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+                val raw = img.createGraphics()
+                try {
+                    raw.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+                    raw.translate(0.37, 0.63)
+                    raw.scale(scale, scale)
+                    raw.color = Color(BladeRunnerPalette.BG_HEX)
+                    raw.fillRect(-2, -2, 224, 76)
+                    val state = BladeRunnerSettings.State(enabled = glow)
+                    val g = BladeRunnerGlowGraphics2D(
+                        graphics = raw,
+                        atlas = GlyphGlowAtlas(),
+                        settings = { state },
+                        isActive = { glow },
+                        target = GlowTarget.EDITOR,
+                        isWideGamut = { _, _ -> false },
+                    )
+                    g.font = font
+                    g.color = Color(0x72E7CC)
+                    if (useRun) {
+                        g.drawString("evaluate", 24.2f, 42.4f)
+                    } else {
+                        val gv = font.createGlyphVector(raw.fontRenderContext, "evaluate")
+                        for (i in 0 until gv.numGlyphs) {
+                            val ch = font.createGlyphVector(raw.fontRenderContext, "evaluate".substring(i, i + 1))
+                            val pos = gv.getGlyphPosition(i)
+                            g.drawGlyphVector(ch, 24.2f + pos.x.toFloat(), 42.4f + pos.y.toFloat())
+                        }
+                    }
+                } finally {
+                    raw.dispose()
+                }
+                return img
+            }
+            val plain = draw(glow = false, useRun = true)
+            val glowRun = draw(glow = true, useRun = true)
+            val glowPerGlyph = draw(glow = true, useRun = false)
+            val (diffPx, maxDiff) = countDiffPixels(plain, glowRun)
+            val (glyphDiffPx, glyphMaxDiff) = countDiffPixels(plain, glowPerGlyph)
+            assertTrue("Expected halo pixels at scale=$scale, got diffPx=$diffPx", diffPx > 200)
+            assertTrue("Expected visible halo intensity at scale=$scale, got maxDiff=$maxDiff", maxDiff >= 12)
+            assertTrue("Expected per-glyph halo pixels at scale=$scale, got $glyphDiffPx", glyphDiffPx > 200)
+            assertTrue("Expected per-glyph halo intensity at scale=$scale, got $glyphMaxDiff", glyphMaxDiff >= 12)
+            var sumAbs = 0L
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val a = glowRun.getRGB(x, y)
+                    val b = glowPerGlyph.getRGB(x, y)
+                    sumAbs += kotlin.math.abs(((a ushr 16) and 0xFF) - ((b ushr 16) and 0xFF))
+                    sumAbs += kotlin.math.abs(((a ushr 8) and 0xFF) - ((b ushr 8) and 0xFF))
+                    sumAbs += kotlin.math.abs((a and 0xFF) - (b and 0xFF))
+                }
+            }
+            val meanDiff = sumAbs.toDouble() / (w.toDouble() * h.toDouble() * 3.0)
+            assertTrue(
+                "Run vs per-glyph glow diverged at scale=$scale: meanDiff=$meanDiff",
+                meanDiff < 4.0,
+            )
+        }
+    }
+
+    @Test
+    fun clearTypeLcdAntialiasingProducesHaloWithoutErrors() {
+        for (hint in listOf(
+            RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB,
+            RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_VRGB,
+        )) {
+            fun renderWithHint(glow: Boolean): BufferedImage {
+                val img = BufferedImage(260, 80, BufferedImage.TYPE_INT_RGB)
+                val raw = img.createGraphics()
+                try {
+                    raw.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, hint)
+                    raw.color = Color(BladeRunnerPalette.BG_HEX)
+                    raw.fillRect(0, 0, 260, 80)
+                    val state = BladeRunnerSettings.State(enabled = glow)
+                    val g = BladeRunnerGlowGraphics2D(
+                        graphics = raw,
+                        atlas = GlyphGlowAtlas(),
+                        settings = { state },
+                        isActive = { glow },
+                        target = GlowTarget.EDITOR,
+                        isWideGamut = { _, _ -> false },
+                    )
+                    g.font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+                    g.color = Color(0xFF83A8)
+                    g.drawString("return", 24, 44)
+                } finally {
+                    raw.dispose()
+                }
+                return img
+            }
+            val (diffPx, _) = countDiffPixels(renderWithHint(false), renderWithHint(true))
+            assertTrue("Expected glow under LCD hint $hint, got diffPx=$diffPx", diffPx > 100)
+        }
+    }
+
+    @Test
+    fun allTextEntryPointsRestoreGraphicsStateAndHandleClipsAndAlpha() {
+        val img = BufferedImage(320, 120, BufferedImage.TYPE_INT_ARGB)
+        val raw = img.createGraphics()
+        try {
+            val savedTx = java.awt.geom.AffineTransform.getTranslateInstance(4.0, 6.0).apply { scale(2.0, 2.0) }
+            val savedComp = java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.45f)
+            val savedClip = java.awt.geom.Area(java.awt.geom.Ellipse2D.Double(0.0, 0.0, 150.0, 55.0))
+            raw.transform = savedTx
+            raw.composite = savedComp
+            raw.clip = savedClip
+
+            val state = BladeRunnerSettings.State(enabled = true)
+            val g = BladeRunnerGlowGraphics2D(
+                graphics = raw,
+                atlas = GlyphGlowAtlas(),
+                settings = { state },
+                isActive = { true },
+                target = GlowTarget.EDITOR,
+                isWideGamut = { _, _ -> false },
+            )
+            g.font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+            val accent = Color(0x55A2FF)
+            g.color = accent
+
+            val calls: List<() -> Unit> = listOf(
+                { g.drawString("const", 10, 28) },
+                { g.drawString("export", 10f, 38f) },
+                { g.drawString(java.text.AttributedString("public").iterator, 10, 48) },
+                { g.drawString(java.text.AttributedString("final").iterator, 50f, 28f) },
+                { g.drawChars("static".toCharArray(), 0, 6, 50, 38) },
+                { g.drawBytes("let".toByteArray(), 0, 3, 50, 48) },
+                {
+                    val gv = g.font.createGlyphVector(g.fontRenderContext, "true")
+                    g.drawGlyphVector(gv, 85f, 30f)
+                },
+            )
+            for (call in calls) {
+                call()
+                assertEquals("transform mutated", savedTx, raw.transform)
+                assertEquals("composite mutated", savedComp, raw.composite)
+                assertEquals("color mutated", accent, raw.color)
+            }
+        } finally {
+            raw.dispose()
+        }
+    }
+
+    @Test
+    fun trickyGlyphsLigaturesRotatedRtlEmojiNegativeAndNarrowClipDoNotCrash() {
+        val img = BufferedImage(320, 120, BufferedImage.TYPE_INT_ARGB)
+        val raw = img.createGraphics()
+        try {
+            val state = BladeRunnerSettings.State(enabled = true)
+            val atlas = GlyphGlowAtlas()
+            val g = BladeRunnerGlowGraphics2D(
+                graphics = raw,
+                atlas = atlas,
+                settings = { state },
+                isActive = { true },
+                target = GlowTarget.EDITOR,
+                isWideGamut = { _, _ -> false },
+            )
+            g.color = Color(0xFEF998)
+            g.font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+
+            // Narrow 2px caret-blink horizontal damage clip over long operator
+            raw.setClip(40, 0, 2, 120)
+            g.drawString(">>>= <==> !==", 12f, 40f)
+            raw.setClip(0, 0, 320, 120)
+
+            // Negative / offscreen coordinates, RTL, CJK, emoji surrogate pair, combining diacritic
+            g.drawString("offscreen", -120f, -40f)
+            g.drawString("مرحبا שלום 日本語 😀 é", 10f, 60f)
+
+            // Rotated & sheared non-1:1 transform path
+            val prevTx = raw.transform
+            raw.rotate(0.35, 100.0, 60.0)
+            raw.shear(0.25, 0.0)
+            g.drawString("rotated", 80f, 60f)
+            raw.transform = prevTx
+
+            // Oversized glyph (> MAX_MASK_DIMENSION = 512) safely skipped without OOM
+            g.font = Font(Font.MONOSPACED, Font.PLAIN, 600)
+            g.drawString("M", 10f, 100f)
+        } finally {
+            raw.dispose()
+        }
+
+        // Verify glyphScratch ThreadLocal holds ONLY JDK/bootstrap classloader values and clears cleanly
+        val field = BladeRunnerGlowGraphics2D::class.java.getDeclaredField("glyphScratch").apply { isAccessible = true }
+        val tl = field.get(null) as ThreadLocal<*>
+        val stored = tl.get() as Array<*>?
+        assertTrue("glyphScratch should be populated after painting", stored != null)
+        assertEquals(null, stored!!.javaClass.classLoader)
+        for (slot in stored) {
+            if (slot != null) {
+                assertEquals("Slot ${slot.javaClass} must be JDK-loaded", null, slot.javaClass.classLoader)
+            }
+        }
+        BladeRunnerGlowGraphics2D.clearThreadScratch()
+        assertEquals(null, tl.get())
+    }
 }

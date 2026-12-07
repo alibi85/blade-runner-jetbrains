@@ -60,7 +60,7 @@ import javax.swing.SwingUtilities
  * reverts to) native sRGB and [BladeRunnerGlowGraphics2D] falls back automatically to
  * [DisplayP3ColorMapper].
  */
-class MacEditorP3LayerManager {
+class MacEditorP3LayerManager : EditorFactoryListener {
 
     internal enum class ApplyOutcome {
         /** Attach/update committed and became active for the first time (repaint needed). */
@@ -138,20 +138,7 @@ class MacEditorP3LayerManager {
             AWTEvent.WINDOW_EVENT_MASK
         Toolkit.getDefaultToolkit().addAWTEventListener(awtListener, mask)
 
-        EditorFactory.getInstance().addEditorFactoryListener(
-            object : EditorFactoryListener {
-                override fun editorCreated(event: EditorFactoryEvent) {
-                    val w = SwingUtilities.getWindowAncestor(event.editor.contentComponent)
-                    if (w != null) scheduleSync(w) else syncAllWindows()
-                }
-
-                override fun editorReleased(event: EditorFactoryEvent) {
-                    val w = SwingUtilities.getWindowAncestor(event.editor.contentComponent)
-                    if (w != null) scheduleSync(w) else syncAllWindows()
-                }
-            },
-            parentDisposable,
-        )
+        EditorFactory.getInstance().addEditorFactoryListener(this, parentDisposable)
 
         Disposer.register(parentDisposable) {
             dispose()
@@ -160,6 +147,15 @@ class MacEditorP3LayerManager {
         if (initialSync) {
             syncAllWindows()
         }
+    }
+
+    override fun editorCreated(event: EditorFactoryEvent) = syncForEditorEvent(event)
+
+    override fun editorReleased(event: EditorFactoryEvent) = syncForEditorEvent(event)
+
+    private fun syncForEditorEvent(event: EditorFactoryEvent) {
+        val w = SwingUtilities.getWindowAncestor(event.editor.contentComponent)
+        if (w != null) scheduleSync(w) else syncAllWindows()
     }
 
     fun syncAllWindows() {
@@ -589,21 +585,12 @@ class MacEditorP3LayerManager {
                 Foundation.invoke("CATransaction", "commit")
             }
 
-            when (completeApplyLocked(state, gen)) {
-                ApplyOutcome.DETACH_NOW -> {
-                    detachNativeHandlesOnAppKitThread(state)
-                }
-                ApplyOutcome.BECAME_ACTIVE -> {
-                    SwingUtilities.invokeLater {
-                        repaintWindowAndEditors(state.window)
-                    }
-                }
-                ApplyOutcome.STAYED_ACTIVE -> {
-                    if (needsRepaintIfAlreadyActive) {
-                        SwingUtilities.invokeLater {
-                            repaintWindowAndEditors(state.window)
-                        }
-                    }
+            val outcome = completeApplyLocked(state, gen)
+            if (outcome == ApplyOutcome.DETACH_NOW) {
+                detachNativeHandlesOnAppKitThread(state)
+            } else if (outcome == ApplyOutcome.BECAME_ACTIVE || needsRepaintIfAlreadyActive) {
+                SwingUtilities.invokeLater {
+                    repaintWindowAndEditors(state.window)
                 }
             }
         } catch (t: Throwable) {
@@ -937,6 +924,7 @@ class MacEditorP3LayerManager {
             "onOrderOut",
         )
 
+        @JvmStatic
         fun isPlatformEligible(): Boolean {
             if (!SystemInfo.isMac) return false
             if ("false".equals(System.getProperty("bladerunner.nativeP3"), ignoreCase = true)) return false
@@ -952,6 +940,7 @@ class MacEditorP3LayerManager {
          * `layer >= PALETTE_LAYER`), `rootPane.glassPane`, or another editor (`ComponentInlay`).
          * Such editors are covered by `srgbExclusions` and must remain on `isNativeP3 = false`.
          */
+        @JvmStatic
         internal fun isInsideExcludedEditorContainer(
             component: Component,
             rootPane: JRootPane,
@@ -972,6 +961,7 @@ class MacEditorP3LayerManager {
             return false
         }
 
+        @JvmStatic
         private fun isInsidePopupOrGlass(component: Component, rootPane: JRootPane): Boolean {
             val layered = rootPane.layeredPane
             val glass = rootPane.glassPane
@@ -993,6 +983,7 @@ class MacEditorP3LayerManager {
          * `EditorImpl.myLayeredPane`, while keeping `JScrollPane`, `JScrollBar`, `StickyLinesPanel`,
          * and full-size transparent custom overlay containers unmasked (unwrapping the latter's children).
          */
+        @JvmStatic
         internal fun collectEditorLayeredOverlays(
             editorRoot: Component,
             editorComp: Component,
@@ -1036,6 +1027,7 @@ class MacEditorP3LayerManager {
             }
         }
 
+        @JvmStatic
         private fun addExclusionIfNotFullTransparentWrapper(
             child: Component,
             parent: Container,
@@ -1074,6 +1066,7 @@ class MacEditorP3LayerManager {
             }
         }
 
+        @JvmStatic
         private fun clampEnd(start: Int, size: Int, limit: Int): Int =
             (start.toLong() + size.toLong()).coerceIn(0L, limit.toLong()).toInt()
 
@@ -1084,6 +1077,7 @@ class MacEditorP3LayerManager {
          * Every pixel inside a returned rectangle is filtered `sRGB -> Display P3` by CoreImage;
          * every pixel outside passes through verbatim as raw Display P3.
          */
+        @JvmStatic
         internal fun computeMaskRects(
             windowWidth: Int,
             windowHeight: Int,
@@ -1175,6 +1169,7 @@ class MacEditorP3LayerManager {
             return result
         }
 
+        @JvmStatic
         private fun dedupeSorted(arr: IntArray, len: Int): Int {
             if (len <= 1) return len
             var out = 1
@@ -1186,6 +1181,7 @@ class MacEditorP3LayerManager {
             return out
         }
 
+        @JvmStatic
         private fun containsCell(rects: List<Rectangle>, x0: Int, y0: Int): Boolean {
             for (i in rects.indices) {
                 val r = rects[i]
@@ -1196,6 +1192,7 @@ class MacEditorP3LayerManager {
             return false
         }
 
+        @JvmStatic
         private fun emitOrExtendBand(
             x: Int,
             w: Int,

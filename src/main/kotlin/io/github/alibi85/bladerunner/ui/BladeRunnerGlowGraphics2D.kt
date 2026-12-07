@@ -21,6 +21,7 @@ import java.awt.geom.AffineTransform
 import java.awt.geom.Area
 import java.awt.geom.Rectangle2D
 import java.text.AttributedCharacterIterator
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -34,10 +35,6 @@ enum class GlowTarget {
  * [Graphics2DDelegate] that paints Blade Runner's 5-tier selective optical neon glow
  * directly underneath native vector/subpixel glyphs, and applies per-monitor Display P3
  * color compensation on macOS wide-gamut displays.
- *
- * Non-accent colors (variables `#E8EEF5`, properties `#AEE6FC`, strings `#FCEEA8`,
- * comments `#606870`, delimiters `#8090A0`) short-circuit before any `TextLayout`
- * allocation and pass straight through to the delegate.
  */
 class BladeRunnerGlowGraphics2D private constructor(
     graphics: Graphics2D,
@@ -81,7 +78,7 @@ class BladeRunnerGlowGraphics2D private constructor(
     }
 
     private fun isTargetEnabled(state: BladeRunnerSettings.State): Boolean =
-        state.enabled && isActive() && target != GlowTarget.UI
+        target != GlowTarget.UI && state.enabled && isActive()
 
     private fun currentGlowingTier(targetFont: Font? = font): BladeRunnerPalette.GlowTier? {
         val color = paint as? Color ?: return null
@@ -123,15 +120,16 @@ class BladeRunnerGlowGraphics2D private constructor(
         myDelegate.fillRect(x, y, width, height)
     }
 
-    private fun compensatedPaintOrNull(): Color? {
+    private fun compensatedPaintOrNull(p3Active: Boolean): Color? {
+        if (!p3Active) return null
         val color = paint as? Color ?: return null
-        if ((color.rgb ushr 24) == 0 || !isP3CompensationActive()) return null
+        if ((color.rgb ushr 24) == 0) return null
         val mapped = DisplayP3ColorMapper.compensate(color)
         return if (mapped === color) null else mapped
     }
 
-    private inline fun withCompensatedPaint(draw: () -> Unit) {
-        val mapped = compensatedPaintOrNull()
+    private inline fun withCompensatedPaint(p3Active: Boolean = isP3CompensationActive(), draw: () -> Unit) {
+        val mapped = compensatedPaintOrNull(p3Active)
         if (mapped == null) {
             draw()
             return
@@ -182,8 +180,7 @@ class BladeRunnerGlowGraphics2D private constructor(
     override fun drawString(str: String, x: Int, y: Int) = drawString(str, x.toFloat(), y.toFloat())
 
     override fun drawString(str: String, x: Float, y: Float) {
-        val state = settings()
-        if (str.isEmpty() || !isTargetEnabled(state) || currentGlowingTier() == null) {
+        if (str.isEmpty() || !isTargetEnabled(settings()) || currentGlowingTier() == null) {
             withCompensatedPaint { myDelegate.drawString(str, x, y) }
             return
         }
@@ -194,8 +191,7 @@ class BladeRunnerGlowGraphics2D private constructor(
         drawString(iterator, x.toFloat(), y.toFloat())
 
     override fun drawString(iterator: AttributedCharacterIterator, x: Float, y: Float) {
-        val state = settings()
-        if (iterator.beginIndex == iterator.endIndex || !isTargetEnabled(state)) {
+        if (iterator.beginIndex == iterator.endIndex || !isTargetEnabled(settings())) {
             withCompensatedPaint { myDelegate.drawString(iterator, x, y) }
             return
         }
@@ -203,8 +199,7 @@ class BladeRunnerGlowGraphics2D private constructor(
     }
 
     override fun drawChars(data: CharArray, offset: Int, length: Int, x: Int, y: Int) {
-        val state = settings()
-        if (length <= 0 || !isTargetEnabled(state) || currentGlowingTier() == null) {
+        if (length <= 0 || !isTargetEnabled(settings()) || currentGlowingTier() == null) {
             withCompensatedPaint { myDelegate.drawChars(data, offset, length, x, y) }
             return
         }
@@ -212,8 +207,7 @@ class BladeRunnerGlowGraphics2D private constructor(
     }
 
     override fun drawBytes(data: ByteArray, offset: Int, length: Int, x: Int, y: Int) {
-        val state = settings()
-        if (length <= 0 || !isTargetEnabled(state) || currentGlowingTier() == null) {
+        if (length <= 0 || !isTargetEnabled(settings()) || currentGlowingTier() == null) {
             withCompensatedPaint { myDelegate.drawBytes(data, offset, length, x, y) }
             return
         }
@@ -221,14 +215,14 @@ class BladeRunnerGlowGraphics2D private constructor(
     }
 
     override fun drawGlyphVector(g: GlyphVector, x: Float, y: Float) {
-        val state = settings()
-        if (isTargetEnabled(state)) {
+        val p3Active = isP3CompensationActive()
+        if (isTargetEnabled(settings())) {
             val tier = currentGlowingTier(g.font)
             if (tier != null) {
-                paintSelectiveHalo(g, x, y, tier)
+                paintSelectiveHalo(g, x, y, tier, p3Active)
             }
         }
-        withCompensatedPaint { myDelegate.drawGlyphVector(g, x, y) }
+        withCompensatedPaint(p3Active) { myDelegate.drawGlyphVector(g, x, y) }
     }
 
     private fun paintSelectiveHalo(
@@ -236,6 +230,7 @@ class BladeRunnerGlowGraphics2D private constructor(
         x: Float,
         y: Float,
         tier: BladeRunnerPalette.GlowTier,
+        p3Active: Boolean,
     ) {
         val numGlyphs = glyphs.numGlyphs
         if (numGlyphs <= 0) return
@@ -246,81 +241,170 @@ class BladeRunnerGlowGraphics2D private constructor(
         val alpha = composite as? AlphaComposite ?: return
         if (alpha.rule != AlphaComposite.SRC_OVER || alpha.alpha <= 0f) return
 
+        val glyphFont = glyphs.font
+        val shadowRgb = BladeRunnerPalette.shadowRgbFor(fgArgb)
+        val haloRgb = if (p3Active) DisplayP3ColorMapper.compensateRgb(shadowRgb) else shadowRgb
+        val combinedAlpha = (alpha.alpha * (fgAlpha / 255f)).coerceIn(0f, 1f)
+        val needAlphaDerive = combinedAlpha < 0.999f || alpha.alpha < 0.999f
+        val hasGlyphTransforms = (glyphs.layoutFlags and GlyphVector.FLAG_HAS_TRANSFORMS) != 0
+
+        var scratch = glyphScratch.get()
+        if (scratch == null) {
+            scratch = arrayOf(IntArray(64), FloatArray(128), AffineTransform())
+            glyphScratch.set(scratch)
+        }
+        var codes = scratch[0] as IntArray
+        if (codes.size < numGlyphs) {
+            codes = IntArray(maxOf(numGlyphs, codes.size * 2))
+            scratch[0] = codes
+        }
+        val needPos = numGlyphs shl 1
+        var positions = scratch[1] as FloatArray
+        if (positions.size < needPos) {
+            positions = FloatArray(maxOf(needPos, positions.size * 2))
+            scratch[1] = positions
+        }
+        glyphs.getGlyphCodes(0, numGlyphs, codes)
+        glyphs.getGlyphPositions(0, numGlyphs, positions)
+
+        val needClipRelax = haloClip !== componentClip
+        val rawTx = myDelegate.transform
+        val scale = DeviceScale.of(myDelegate, rawTx)
+        val isDirect1to1 = isAxisAlignedPositiveScale(rawTx) &&
+            abs(rawTx.scaleX - scale.toDouble()) < 1e-4 &&
+            abs(rawTx.scaleY - scale.toDouble()) < 1e-4
+
+        if (isDirect1to1 && !needClipRelax) {
+            val delegate = myDelegate
+            val savedComposite = if (needAlphaDerive) delegate.composite else null
+            if (needAlphaDerive) delegate.composite = alpha.derive(combinedAlpha)
+            try {
+                blitDirect1to1(delegate, rawTx, glyphs, numGlyphs, codes, positions, glyphFont, x, y, haloRgb, tier, scale, hasGlyphTransforms)
+            } finally {
+                delegate.transform = rawTx
+                if (savedComposite != null) delegate.composite = savedComposite
+            }
+            return
+        }
+
         val halo = myDelegate.create() as Graphics2D
         try {
             val haloTx = halo.transform
-            val scale = DeviceScale.of(halo, haloTx)
-            val invScale = 1.0 / scale.toDouble()
-            val glyphFont = glyphs.font
             val padUserPx = ceil(glyphFont.size2D * tier.outerR * 3.0).toFloat() + 1f
-
             relaxHaloClip(halo, haloTx, padUserPx)
-            val combinedAlpha = (alpha.alpha * (fgAlpha / 255f)).coerceIn(0f, 1f)
-            if (combinedAlpha < 0.999f || alpha.alpha < 0.999f) {
+            if (needAlphaDerive) {
                 halo.composite = alpha.derive(combinedAlpha)
             }
-            halo.setRenderingHint(
-                RenderingHints.KEY_INTERPOLATION,
-                RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR,
-            )
 
-            val shadowRgb = BladeRunnerPalette.shadowRgbFor(fgArgb)
-            val haloRgb = if (isP3CompensationActive()) {
-                DisplayP3ColorMapper.compensateRgb(shadowRgb)
+            if (isDirect1to1) {
+                blitDirect1to1(halo, haloTx, glyphs, numGlyphs, codes, positions, glyphFont, x, y, haloRgb, tier, scale, hasGlyphTransforms)
             } else {
-                shadowRgb
-            }
-
-            val codes = glyphs.getGlyphCodes(0, numGlyphs, null)
-            val positions = glyphs.getGlyphPositions(0, numGlyphs, null)
-            val hasGlyphTransforms = (glyphs.layoutFlags and GlyphVector.FLAG_HAS_TRANSFORMS) != 0
-            val blit = AffineTransform()
-            val currentClip = halo.clip
-            val clipRect = currentClip as? Rectangle2D
-
-            for (i in 0 until numGlyphs) {
-                val posIdx = i shl 1
-                val posX = positions[posIdx]
-                val posY = positions[posIdx + 1]
-                val glyphTx = if (hasGlyphTransforms) glyphs.getGlyphTransform(i) else null
-
-                val mask = atlas.getOrRender(
-                    glyphCode = codes[i],
-                    font = glyphFont,
-                    rgb = haloRgb,
-                    tier = tier,
-                    sysScale = scale,
-                    intensityPercent = 100,
-                    spreadPercent = 100,
-                    glyphTransform = glyphTx,
-                ) {
-                    glyphs.getGlyphOutline(i, -posX, -posY)
-                } ?: continue
-
-                val deviceX = ((x + posX) * scale).roundToInt() + mask.offsetX
-                val deviceY = ((y + posY) * scale).roundToInt() + mask.offsetY
-                val userX = deviceX * invScale
-                val userY = deviceY * invScale
-                val userW = mask.width * invScale
-                val userH = mask.height * invScale
-
-                if (clipRect != null) {
-                    if (userX + userW <= clipRect.minX ||
-                        userY + userH <= clipRect.minY ||
-                        userX >= clipRect.maxX ||
-                        userY >= clipRect.maxY
-                    ) {
+                halo.setRenderingHint(
+                    RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR,
+                )
+                val invScale = 1.0 / scale.toDouble()
+                val blit = scratch[2] as AffineTransform
+                val currentClip = halo.clip
+                val clipRect = currentClip as? Rectangle2D
+                for (i in 0 until numGlyphs) {
+                    val posIdx = i shl 1
+                    val posX = positions[posIdx]
+                    val posY = positions[posIdx + 1]
+                    val glyphTx = if (hasGlyphTransforms) glyphs.getGlyphTransform(i) else null
+                    val mask = atlas.getOrRenderGlyph(
+                        glyphs, i, posX, posY, codes[i], glyphFont, haloRgb, tier, scale, glyphTx,
+                    ) ?: continue
+                    val deviceX = ((x + posX) * scale).roundToInt() + mask.offsetX
+                    val deviceY = ((y + posY) * scale).roundToInt() + mask.offsetY
+                    val userX = deviceX * invScale
+                    val userY = deviceY * invScale
+                    val userW = mask.width * invScale
+                    val userH = mask.height * invScale
+                    if (clipRect != null) {
+                        if (userX + userW <= clipRect.minX ||
+                            userY + userH <= clipRect.minY ||
+                            userX >= clipRect.maxX ||
+                            userY >= clipRect.maxY
+                        ) {
+                            continue
+                        }
+                    } else if (currentClip != null && !currentClip.intersects(userX, userY, userW, userH)) {
                         continue
                     }
-                } else if (currentClip != null && !currentClip.intersects(userX, userY, userW, userH)) {
-                    continue
+                    blit.setTransform(invScale, 0.0, 0.0, invScale, userX, userY)
+                    halo.drawImage(mask.image, blit, null)
                 }
-
-                blit.setTransform(invScale, 0.0, 0.0, invScale, userX, userY)
-                halo.drawImage(mask.image, blit, null)
             }
         } finally {
             halo.dispose()
+        }
+    }
+
+    private fun blitDirect1to1(
+        g: Graphics2D,
+        baseTx: AffineTransform,
+        glyphs: GlyphVector,
+        numGlyphs: Int,
+        codes: IntArray,
+        positions: FloatArray,
+        glyphFont: Font,
+        x: Float,
+        y: Float,
+        haloRgb: Int,
+        tier: BladeRunnerPalette.GlowTier,
+        scale: Float,
+        hasGlyphTransforms: Boolean,
+    ) {
+        val tx = baseTx.translateX
+        val ty = baseTx.translateY
+        val clipRect = g.clip as? Rectangle2D
+        val devClipMinX = if (clipRect != null) clipRect.minX * scale + tx else Double.NEGATIVE_INFINITY
+        val devClipMinY = if (clipRect != null) clipRect.minY * scale + ty else Double.NEGATIVE_INFINITY
+        val devClipMaxX = if (clipRect != null) clipRect.maxX * scale + tx else Double.POSITIVE_INFINITY
+        val devClipMaxY = if (clipRect != null) clipRect.maxY * scale + ty else Double.POSITIVE_INFINITY
+
+        g.transform = IDENTITY_TX
+
+        // Single-blit token-run cache: collapses N overlapping glyph halos into 1 SrcOver blit.
+        if (!hasGlyphTransforms && numGlyphs >= 2) {
+            val runMask = atlas.getOrRenderRun(glyphs, numGlyphs, codes, positions, glyphFont, haloRgb, tier, scale)
+            if (runMask !== GlyphGlowAtlas.RUN_TOO_LARGE) {
+                if (runMask == null) return
+                val dx = ((x.toDouble() + positions[0]) * scale + tx).roundToInt() + runMask.offsetX
+                val dy = ((y.toDouble() + positions[1]) * scale + ty).roundToInt() + runMask.offsetY
+                if (clipRect == null ||
+                    (dx + runMask.width > devClipMinX && dy + runMask.height > devClipMinY && dx < devClipMaxX && dy < devClipMaxY)
+                ) {
+                    g.drawImage(runMask.image, dx, dy, null)
+                }
+                return
+            }
+        }
+
+        val baseX = x.toDouble()
+        val baseY = y.toDouble()
+        val padDev = ceil(glyphFont.size2D * scale * tier.outerR * 3.0) + glyphFont.size2D * scale * 4.0
+        for (i in 0 until numGlyphs) {
+            val posIdx = i shl 1
+            val posX = positions[posIdx]
+            val posY = positions[posIdx + 1]
+            val gxDev = ((baseX + posX) * scale + tx).roundToInt()
+            if (clipRect != null && (gxDev + padDev <= devClipMinX || gxDev - padDev >= devClipMaxX)) {
+                continue
+            }
+            val glyphTx = if (hasGlyphTransforms) glyphs.getGlyphTransform(i) else null
+            val mask = atlas.getOrRenderGlyph(
+                glyphs, i, posX, posY, codes[i], glyphFont, haloRgb, tier, scale, glyphTx,
+            ) ?: continue
+            val dx = gxDev + mask.offsetX
+            val dy = ((baseY + posY) * scale + ty).roundToInt() + mask.offsetY
+            if (clipRect != null &&
+                (dx + mask.width <= devClipMinX || dy + mask.height <= devClipMinY || dx >= devClipMaxX || dy >= devClipMaxY)
+            ) {
+                continue
+            }
+            g.drawImage(mask.image, dx, dy, null)
         }
     }
 
@@ -330,9 +414,6 @@ class BladeRunnerGlowGraphics2D private constructor(
         val rawClip = halo.clip ?: return
         val current = deviceClip(rawClip, haloTx)
 
-        // Fast path for axis-aligned scale+translate (100% of standard Swing / Retina editor paints):
-        // avoids 4 Area + 2 Path2D allocations and keeps halo.clip as a Rectangle2D so Java2D/Metal
-        // stays on its hardware rectangular scissor fast path.
         if (current is Rectangle2D && layout is Rectangle2D && rawClip is Rectangle2D && isAxisAlignedPositiveScale(haloTx)) {
             if (current != layout || rawClip.isEmpty) return
             val pad = ceil(padUserPx).toDouble()
@@ -352,18 +433,24 @@ class BladeRunnerGlowGraphics2D private constructor(
                 if (parent.minY > devMinY) devMinY = parent.minY
                 if (parent.maxX < devMaxX) devMaxX = parent.maxX
                 if (parent.maxY < devMaxY) devMaxY = parent.maxY
-                val uW = (devMaxX - devMinX) / sx
-                val uH = (devMaxY - devMinY) / sy
-                if (uW <= 0.0 || uH <= 0.0) return
-                halo.clip = Rectangle2D.Double((devMinX - tx) / sx, (devMinY - ty) / sy, uW, uH)
-                return
-            } else if (parent == null) {
-                val uW = (devMaxX - devMinX) / sx
-                val uH = (devMaxY - devMinY) / sy
-                if (uW <= 0.0 || uH <= 0.0) return
-                halo.clip = Rectangle2D.Double((devMinX - tx) / sx, (devMinY - ty) / sy, uW, uH)
+            } else if (parent != null) {
+                // Fall through to general Area path below for non-rectangular parent clip.
+                val inflated = rawClip.bounds
+                if (inflated.isEmpty) return
+                val ip = ceil(padUserPx).toInt()
+                inflated.grow(ip, ip)
+                val allowed = Area(haloTx.createTransformedShape(inflated))
+                allowed.intersect(Area(parent))
+                halo.transform = IDENTITY_TX
+                halo.clip = allowed
+                halo.transform = haloTx
                 return
             }
+            val uW = (devMaxX - devMinX) / sx
+            val uH = (devMaxY - devMinY) / sy
+            if (uW <= 0.0 || uH <= 0.0) return
+            halo.clip = Rectangle2D.Double((devMinX - tx) / sx, (devMinY - ty) / sy, uW, uH)
+            return
         }
 
         val unchanged = if (current is Rectangle2D && layout is Rectangle2D) {
@@ -379,12 +466,23 @@ class BladeRunnerGlowGraphics2D private constructor(
         inflated.grow(pad, pad)
         val allowed = Area(haloTx.createTransformedShape(inflated))
         haloClip?.let { allowed.intersect(Area(it)) }
-        halo.transform = AffineTransform()
+        halo.transform = IDENTITY_TX
         halo.clip = allowed
         halo.transform = haloTx
     }
 
     companion object {
+        private val IDENTITY_TX = AffineTransform()
+        // Plain ThreadLocal storing only JDK-loaded arrays/AffineTransform so AWT-EventQueue-0
+        // never strongly retains a PluginClassLoader-loaded value across dynamic unload.
+        // Slots: [0]=IntArray(codes), [1]=FloatArray(positions), [2]=AffineTransform(blit)
+        private val glyphScratch = ThreadLocal<Array<Any?>>()
+
+        @JvmStatic
+        internal fun clearThreadScratch() {
+            glyphScratch.remove()
+        }
+
         private val DEFAULT_WIDE_GAMUT: (GraphicsConfiguration?, GraphicsConfiguration?) -> Boolean =
             { deviceConfig, componentConfig ->
                 if (DisplayP3ColorMapper.isSupportedPlatform) {
@@ -398,11 +496,10 @@ class BladeRunnerGlowGraphics2D private constructor(
         private const val CARET_ROW_ARGB: Int = 0xFF1B2335.toInt()
         private const val DIFF_INSERTED_ARGB: Int = 0xFF16313A.toInt()
         private const val DIFF_CONFLICT_ARGB: Int = 0xFF4B1532.toInt()
-        private const val DIFF_DELETED_ARGB: Int = 0xFF34172E.toInt() // shared with BREAKPOINT_ATTRIBUTES
+        private const val DIFF_DELETED_ARGB: Int = 0xFF34172E.toInt()
         private const val NOT_TOP_FRAME_ARGB: Int = 0xFF162238.toInt()
         private const val READONLY_BG_ARGB: Int = 0xFF101520.toInt()
-        private const val DIFF_MODIFIED_ARGB: Int = 0xFF302D2B.toInt() // shared with EXECUTIONPOINT_ATTRIBUTES
-        // Exact D65 linear sRGB -> Display P3 values matching the filtered sRGB gutter & diff divider (0/255 seam).
+        private const val DIFF_MODIFIED_ARGB: Int = 0xFF302D2B.toInt()
         private val SEAMLESS_EDITOR_BG_P3: Color = Color(0x15, 0x1A, 0x27)
         private val SEAMLESS_CARET_ROW_P3: Color = Color(0x1D, 0x23, 0x34)
         private val SEAMLESS_DIFF_INSERTED_P3: Color = Color(0x1D, 0x30, 0x39)
@@ -417,13 +514,16 @@ class BladeRunnerGlowGraphics2D private constructor(
                 AffineTransform.TYPE_QUADRANT_ROTATION or
                 AffineTransform.TYPE_GENERAL_TRANSFORM
 
+        @JvmStatic
         private fun isAxisAlignedPositiveScale(tx: AffineTransform): Boolean =
             (tx.type and NON_AXIS_ALIGNED_MASK) == 0 && tx.scaleX > 0.0 && tx.scaleY > 0.0
 
         /**
          * Wraps [graphics] with a [BladeRunnerGlowGraphics2D] scoped to [target],
          * retargeting in place without double-wrapping if an outer [BladeRunnerGlowGraphics2D] is present.
+         * Returns the raw unwrapped [Graphics2D] for [GlowTarget.UI] so IDE chrome pays zero wrapper cost.
          */
+        @JvmStatic
         fun wrapOrRetarget(
             graphics: Graphics2D,
             atlas: GlyphGlowAtlas,
@@ -437,6 +537,9 @@ class BladeRunnerGlowGraphics2D private constructor(
             isNativeP3: Boolean = false,
         ): Graphics2D {
             val existing = find(graphics)
+            if (target == GlowTarget.UI) {
+                return existing?.myDelegate ?: graphics
+            }
             if (existing != null) {
                 val resolvedConfig = componentConfig ?: existing.componentConfig
                 if (existing.target == target &&
@@ -472,6 +575,7 @@ class BladeRunnerGlowGraphics2D private constructor(
             )
         }
 
+        @JvmStatic
         fun find(graphics: Graphics?): BladeRunnerGlowGraphics2D? {
             var current: Graphics? = graphics
             while (current != null) {
@@ -481,11 +585,13 @@ class BladeRunnerGlowGraphics2D private constructor(
             return null
         }
 
+        @JvmStatic
         private fun deviceClip(g: Graphics2D): Shape? {
             val clip = g.clip ?: return null
             return deviceClip(clip, g.transform)
         }
 
+        @JvmStatic
         private fun deviceClip(clip: Shape, tx: AffineTransform): Shape {
             if (clip is Rectangle2D && isAxisAlignedPositiveScale(tx)) {
                 val sx = tx.scaleX
