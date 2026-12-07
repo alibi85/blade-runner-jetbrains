@@ -328,16 +328,22 @@ class KeywordBalanceHighlightingPass(
             if (!canOverride && !isKeywordCandidate) continue
             val roleOrd = if (isKeywordCandidate) lookupKeywordRoleOrdinal(text, start, end, famOrd) else -1
             if (!canOverride && roleOrd < 0) continue
-            val fg = try {
-                hl.getTextAttributes(scheme)?.foregroundColor
-                    ?: hl.textAttributesKey?.let { scheme.getAttributes(it)?.foregroundColor }
+            val rgb = try {
+                val attrs = hl.getTextAttributes(scheme)
+                if (attrs === TextAttributes.ERASE_MARKER) {
+                    -2
+                } else {
+                    val fg = attrs?.foregroundColor
+                        ?: hl.textAttributesKey?.let { scheme.getAttributes(it)?.foregroundColor }
+                    if (fg == null) -1 else fg.rgb and 0xFFFFFF
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                null
+                -1
             }
-            if (fg == null) continue
-            if ((fg.rgb and 0xFFFFFF) == KEYWORD_PINK_RGB) {
+            if (rgb == -1) continue
+            if (rgb == KEYWORD_PINK_RGB) {
                 if (roleOrd >= 0 && !containsRange(RainbowBracketHighlightingPass.packRange(start, end))) {
                     addSpanIfNew(start, end, roleOrd)
                 }

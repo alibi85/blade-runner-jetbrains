@@ -48,7 +48,7 @@ jobs:
               --tests "io.github.alibi85.bladerunner.ui.BladeRunnerGlowGraphics2DTest" `
               --tests "io.github.alibi85.bladerunner.render.DeviceScaleTest" `
               --tests "io.github.alibi85.bladerunner.distribution.ShrunkDistributionTest" `
-              "-PuiScale=$scale" --stacktrace
+              "-Pheadless=false" "-PuiScale=$scale" --stacktrace
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 

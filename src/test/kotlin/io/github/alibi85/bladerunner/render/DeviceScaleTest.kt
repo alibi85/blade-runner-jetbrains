@@ -1,7 +1,11 @@
 package io.github.alibi85.bladerunner.render
 
+import com.intellij.ui.scale.JBUIScale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
+import java.awt.GraphicsEnvironment
 import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
 import kotlin.math.PI
@@ -55,6 +59,30 @@ class DeviceScaleTest {
         val singular = AffineTransform.getScaleInstance(0.0, 0.0)
         withGraphics(singular) { g ->
             assertEquals(1.0f, DeviceScale.of(g, singular), 1e-3f)
+        }
+    }
+
+    @Test
+    fun readsSystemScaleFromCompatibleVolatileImageWhenNotHeadless() {
+        assumeFalse("Requires non-headless screen graphics config", GraphicsEnvironment.isHeadless())
+        val gc = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val vi = gc.createCompatibleVolatileImage(16, 16)
+        val g = vi.createGraphics()
+        try {
+            val scale = DeviceScale.of(g)
+            val sys = JBUIScale.sysScale(g)
+            val gcScale = gc.defaultTransform.scaleX.toFloat()
+            assertTrue("Expected finite scale in [0.5, 4.0], got $scale", scale.isFinite() && scale in 0.5f..4.0f)
+            if (sys.isFinite() && sys > 1.01f) {
+                assertEquals("DeviceScale.of should take JBUIScale.sysScale branch", sys.coerceIn(0.5f, 4f), scale, 1e-3f)
+            }
+            val propScale = System.getProperty("sun.java2d.uiScale")?.toFloatOrNull()
+            if (propScale != null && propScale.isFinite() && propScale > 1.01f && gcScale > 1.01f) {
+                assertEquals("Expected scale matching uiScale=$propScale (gcScale=$gcScale, sys=$sys)", propScale.coerceIn(0.5f, 4f), scale, 0.05f)
+            }
+        } finally {
+            g.dispose()
+            vi.flush()
         }
     }
 }

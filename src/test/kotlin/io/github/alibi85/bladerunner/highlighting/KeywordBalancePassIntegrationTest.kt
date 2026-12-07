@@ -214,4 +214,54 @@ class KeywordBalancePassIntegrationTest : BasePlatformTestCase() {
         assertEquals(KeywordBalanceHighlightingPass.TokenRole.PRIMITIVE.attributes.foregroundColor, colors[afterInt.first])
         assertEquals(4, colors.size)
     }
+
+    fun testEraseMarkerSuppressesUnresolvedJsKeywordIdentifiersAndExportAliases() {
+        val code = "export { foo as const }; const v = z.null() + obj.public;"
+        myFixture.configureByText("unresolved.ts", code)
+        activateBladeRunnerScheme()
+
+        val pink = Color(0xFF, 0x83, 0xA8)
+        val offExport = code.indexOf("export")
+        val offAliasConst = code.indexOf("const")
+        val offRealConst = code.indexOf("const", offAliasConst + 5)
+        val offNull = code.indexOf("null")
+        val offPublic = code.indexOf("public")
+
+        installStubHighlighter(
+            listOf(
+                Triple(offExport, offExport + 6, pink),
+                Triple(offAliasConst, offAliasConst + 5, pink),
+                Triple(offRealConst, offRealConst + 5, pink),
+                Triple(offNull, offNull + 4, pink),
+                Triple(offPublic, offPublic + 6, pink),
+            ),
+        )
+
+        val docMarkup = DocumentMarkupModel.forDocument(myFixture.editor.document, project, true)
+        for ((start, len) in listOf(offAliasConst to 5, offNull to 4, offPublic to 6)) {
+            docMarkup.addRangeHighlighter(
+                start,
+                start + len,
+                HighlighterLayer.ADDITIONAL_SYNTAX,
+                TextAttributes.ERASE_MARKER,
+                HighlighterTargetArea.EXACT_RANGE,
+            )
+        }
+        // Distinct empty TextAttributes instance (not === ERASE_MARKER) must NOT suppress balancing on real `const`.
+        docMarkup.addRangeHighlighter(
+            offRealConst,
+            offRealConst + 5,
+            HighlighterLayer.ADDITIONAL_SYNTAX,
+            TextAttributes(),
+            HighlighterTargetArea.EXACT_RANGE,
+        )
+
+        val colors = runPass(KeywordBalanceHighlightingPass.LangFamily.JS_TS)
+        assertEquals(KeywordBalanceHighlightingPass.TokenRole.MODIFIER.attributes.foregroundColor, colors[offExport])
+        assertEquals(KeywordBalanceHighlightingPass.TokenRole.MODIFIER.attributes.foregroundColor, colors[offRealConst])
+        assertNull("ERASE_MARKER export alias `as const` must stay erased", colors[offAliasConst])
+        assertNull("ERASE_MARKER unresolved `z.null()` must stay erased", colors[offNull])
+        assertNull("ERASE_MARKER unresolved `obj.public` must stay erased", colors[offPublic])
+        assertEquals(2, colors.size)
+    }
 }

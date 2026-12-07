@@ -137,6 +137,7 @@ class GaussianBlurAndMaskTest {
         val rotated = AffineTransform.getRotateInstance(0.15)
 
         // Stress fast-path Clock eviction + Knuth backward-shift probe chains + slow-cache transformed glyphs
+        var maxMaskBytes = 0L
         for (i in 0 until 200) {
             val gIdx = i % gv.numGlyphs
             val rgb = 0x100000 + (i * 7919 and 0x0FFFFF)
@@ -145,9 +146,17 @@ class GaussianBlurAndMaskTest {
                 gv.getGlyphOutline(gIdx)
             }
             assertNotNull(mask)
+            if (mask!!.bytes > maxMaskBytes) maxMaskBytes = mask.bytes.toLong()
             assertTrue("size ${atlas.size} exceeded maxEntries 8", atlas.size <= 8)
             assertTrue("bytes ${atlas.bytes} went negative", atlas.bytes >= 0L)
+            assertTrue(
+                "bytes ${atlas.bytes} drifted above size(${atlas.size}) * maxMaskBytes($maxMaskBytes)",
+                atlas.bytes <= atlas.size * maxMaskBytes,
+            )
         }
+        atlas.clear()
+        assertEquals(0, atlas.size)
+        assertEquals(0L, atlas.bytes)
 
         // getOrRenderRun hit + miss accounting
         val runAtlas = GlyphGlowAtlas(maxEntries = 64)
@@ -181,6 +190,43 @@ class GaussianBlurAndMaskTest {
         assertTrue(tooWide2 === GlyphGlowAtlas.RUN_TOO_LARGE)
         assertEquals(bytesAfterWide, runAtlas.bytes)
         assertEquals(missesAfterWide, runAtlas.misses)
+
+        // Post-render RUN_TOO_LARGE path: pick longest string of 'M' whose baseline span <= 576 at 3x so halo padding pushes rw > 576.
+        var paddedWord = "M"
+        var paddedSpan = 0
+        for (len in 2..30) {
+            val candidate = "M".repeat(len)
+            val cg = font.createGlyphVector(frc, candidate)
+            val cp = FloatArray(cg.numGlyphs * 2)
+            cg.getGlyphPositions(0, cg.numGlyphs, cp)
+            var minDx = 0
+            var maxDx = 0
+            val p0x = cp[0]
+            for (k in 0 until cg.numGlyphs) {
+                val dx = kotlin.math.round((cp[k * 2] - p0x) * 3f).toInt()
+                if (dx < minDx) minDx = dx else if (dx > maxDx) maxDx = dx
+            }
+            if (maxDx - minDx <= 576) {
+                paddedWord = candidate
+                paddedSpan = maxDx - minDx
+            } else {
+                break
+            }
+        }
+        assertTrue("Expected baseline span near 576, got $paddedSpan for len=${paddedWord.length}", paddedSpan in 480..576)
+        val pGv = font.createGlyphVector(frc, paddedWord)
+        val pCodes = IntArray(pGv.numGlyphs)
+        val pPos = FloatArray(pGv.numGlyphs * 2)
+        pGv.getGlyphCodes(0, pGv.numGlyphs, pCodes)
+        pGv.getGlyphPositions(0, pGv.numGlyphs, pPos)
+        val paddedTooWide1 = runAtlas.getOrRenderRun(pGv, pGv.numGlyphs, pCodes, pPos, font, 0xFF83A8, GlowTier.WIDEST, 3f)
+        assertTrue("Expected post-render RUN_TOO_LARGE for span=$paddedSpan", paddedTooWide1 === GlyphGlowAtlas.RUN_TOO_LARGE)
+        val bytesAfterPadded = runAtlas.bytes
+        val missesAfterPadded = runAtlas.misses
+        val paddedTooWide2 = runAtlas.getOrRenderRun(pGv, pGv.numGlyphs, pCodes, pPos, font, 0xFF83A8, GlowTier.WIDEST, 3f)
+        assertTrue(paddedTooWide2 === GlyphGlowAtlas.RUN_TOO_LARGE)
+        assertEquals("Cached RUN_TOO_LARGE sentinel must not inflate bytes", bytesAfterPadded, runAtlas.bytes)
+        assertEquals("Cached RUN_TOO_LARGE sentinel must hit without re-rendering", missesAfterPadded, runAtlas.misses)
 
         runAtlas.clear()
         assertEquals(0, runAtlas.size)
@@ -303,6 +349,7 @@ class GaussianBlurAndMaskTest {
         }
         val words = listOf("const", "export", "return", "public", "static", "readonly", "function", "true", "null", "false")
         val colors = intArrayOf(0xFF83A8, 0x55A2FF, 0x72E7CC, 0xFEF998, 0xFF876D, 0xFFC782)
+        var maxRunBytes = 0L
         for (step in 0 until 1200) {
             val font = fonts[step % fonts.size]
             val word = words[step % words.size]
@@ -312,12 +359,65 @@ class GaussianBlurAndMaskTest {
             val pos = FloatArray(gv.numGlyphs * 2)
             gv.getGlyphCodes(0, gv.numGlyphs, codes)
             gv.getGlyphPositions(0, gv.numGlyphs, pos)
-            atlas.getOrRenderRun(gv, gv.numGlyphs, codes, pos, font, rgb, GlowTier.WIDEST, 1f)
+            val run = atlas.getOrRenderRun(gv, gv.numGlyphs, codes, pos, font, rgb, GlowTier.WIDEST, 1f)
+            if (run != null && run !== GlyphGlowAtlas.RUN_TOO_LARGE && run.bytes > maxRunBytes) {
+                maxRunBytes = run.bytes.toLong()
+            }
             assertTrue("size=${atlas.size} exceeded $maxEntries", atlas.size <= maxEntries)
             assertTrue("bytes=${atlas.bytes} went negative", atlas.bytes >= 0L)
         }
+        // Bound total bytes by glyph cache cap + runCache cap (512) using observed maxRunBytes (each glyph < longest run).
+        val upperBound = (maxEntries + 512L) * maxRunBytes
+        assertTrue("bytes=${atlas.bytes} drifted above upper bound $upperBound", atlas.bytes in 1L..upperBound)
         atlas.clear()
         assertEquals(0, atlas.size)
         assertEquals(0L, atlas.bytes)
+    }
+
+    @Test
+    fun slowCacheDoesNotStarveFastCacheAndZeroMaxEntriesClampsToOne() {
+        val atlas = GlyphGlowAtlas(maxEntries = 8)
+        val font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+        val frc = FontRenderContext(AffineTransform(), true, true)
+        val gv = font.createGlyphVector(frc, "ABCDEFGH")
+        val rotated = AffineTransform.getRotateInstance(0.2)
+
+        // Fill atlas completely with transformed (slow-cache) glyphs.
+        for (i in 0 until 12) {
+            atlas.getOrRender(gv.getGlyphCode(i % 8), font, 0x200000 + i, GlowTier.WIDEST, 1f, 100, 100, rotated) {
+                gv.getGlyphOutline(i % 8)
+            }
+        }
+        assertEquals(8, atlas.size)
+
+        // Insert 8 untransformed (fast-cache) glyphs; fast cache must reclaim at least cap / 2 = 4 slots.
+        for (i in 0 until 8) {
+            atlas.getOrRender(gv.getGlyphCode(i), font, 0x300000 + i, GlowTier.WIDEST, 1f, 100, 100, null) {
+                gv.getGlyphOutline(i)
+            }
+        }
+        assertEquals(8, atlas.size)
+
+        val missesBefore = atlas.misses
+        for (i in 4 until 8) {
+            atlas.getOrRender(gv.getGlyphCode(i), font, 0x300000 + i, GlowTier.WIDEST, 1f, 100, 100, null) {
+                gv.getGlyphOutline(i)
+            }
+        }
+        assertEquals("Last 4 fast glyphs must remain cached without slowCache starvation", missesBefore, atlas.misses)
+
+        // maxEntries = 0 clamps to cap = 1 consistently for both fast and slow paths.
+        val tiny = GlyphGlowAtlas(maxEntries = 0)
+        tiny.getOrRender(gv.getGlyphCode(0), font, 0x400001, GlowTier.WIDEST, 1f, 100, 100, null) { gv.getGlyphOutline(0) }
+        assertEquals(1, tiny.size)
+        val tinyMissFast = tiny.misses
+        tiny.getOrRender(gv.getGlyphCode(0), font, 0x400001, GlowTier.WIDEST, 1f, 100, 100, null) { gv.getGlyphOutline(0) }
+        assertEquals(tinyMissFast, tiny.misses)
+
+        tiny.getOrRender(gv.getGlyphCode(1), font, 0x400002, GlowTier.WIDEST, 1f, 100, 100, rotated) { gv.getGlyphOutline(1) }
+        assertEquals(1, tiny.size)
+        val tinyMissSlow = tiny.misses
+        tiny.getOrRender(gv.getGlyphCode(1), font, 0x400002, GlowTier.WIDEST, 1f, 100, 100, rotated) { gv.getGlyphOutline(1) }
+        assertEquals(tinyMissSlow, tiny.misses)
     }
 }

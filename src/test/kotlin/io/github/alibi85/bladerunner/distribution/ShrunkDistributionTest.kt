@@ -2,6 +2,7 @@ package io.github.alibi85.bladerunner.distribution
 
 import com.google.gson.JsonParser
 import com.intellij.util.xmlb.XmlSerializer
+import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.util.JDOMUtil
 import org.junit.Assert.assertEquals
@@ -35,7 +36,14 @@ class ShrunkDistributionTest {
 
     private fun distZip(): File {
         val prop = System.getProperty("bladeRunner.distZip")
-        val f = if (prop != null) File(prop) else File(projectDir(), "build/distributions/blade-runner-jetbrains-1.0.2.zip")
+        val f = if (prop != null) {
+            File(prop)
+        } else {
+            File(projectDir(), "build/distributions")
+                .listFiles { file -> file.isFile && file.name.startsWith("blade-runner-jetbrains-") && file.name.endsWith(".zip") }
+                ?.maxByOrNull { it.lastModified() }
+                ?: File(projectDir(), "build/distributions/blade-runner-jetbrains.zip")
+        }
         assertTrue("Distribution ZIP missing at ${f.absolutePath}", f.isFile)
         return f
     }
@@ -90,7 +98,8 @@ class ShrunkDistributionTest {
                 zis.closeEntry()
             }
         }
-        assertEquals(listOf("blade-runner-jetbrains/lib/blade-runner-jetbrains-1.0.2.jar"), outerStreamNames)
+        val expectedJarName = zip.name.removeSuffix(".zip") + ".jar"
+        assertEquals(listOf("blade-runner-jetbrains/lib/$expectedJarName"), outerStreamNames)
         val jb = innerJarBytes!!
         assertTrue(
             "Inner JAR ${jb.size} B exceeded 50% size cap (85,151 B vs 170,302 B baseline)",
@@ -186,6 +195,22 @@ class ShrunkDistributionTest {
                     val instance = ctor.newInstance()
                     assertNotNull(instance)
                 }
+                // Also load and instantiate light @Service classes (BladeRunnerSettings, BladeRunnerGlowService).
+                var serviceCount = 0
+                JarFile(tmpJar).use { jf ->
+                    for (entry in jf.entries().toList()) {
+                        if (!entry.name.endsWith(".class")) continue
+                        val name = entry.name.removeSuffix(".class").replace('/', '.')
+                        val cls = cl.loadClass(name)
+                        if (cls.getAnnotation(Service::class.java) != null) {
+                            val initialized = Class.forName(name, true, cl)
+                            val instance = initialized.getDeclaredConstructor().newInstance()
+                            assertNotNull(instance)
+                            serviceCount++
+                        }
+                    }
+                }
+                assertEquals("Expected 2 @Service classes in shrunk JAR", 2, serviceCount)
             } finally {
                 cl.close()
             }

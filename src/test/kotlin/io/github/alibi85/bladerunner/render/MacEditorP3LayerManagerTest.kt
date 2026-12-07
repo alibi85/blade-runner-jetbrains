@@ -349,66 +349,70 @@ class MacEditorP3LayerManagerTest {
         assumeFalse("Requires non-headless AWT Window (covered on Linux via xvfb-run)", GraphicsEnvironment.isHeadless())
         val manager = MacEditorP3LayerManager()
         val dummyWindow = Window(null)
-        val state = MacEditorP3LayerManager.WindowState(dummyWindow)
-        val rect1 = listOf(Rectangle(0, 0, 10, 10))
-        val rect2 = listOf(Rectangle(0, 0, 20, 10))
+        try {
+            val state = MacEditorP3LayerManager.WindowState(dummyWindow)
+            val rect1 = listOf(Rectangle(0, 0, 10, 10))
+            val rect2 = listOf(Rectangle(0, 0, 20, 10))
 
-        // 1. Initial sync queues gen 1; duplicate sync while in-flight is deduplicated (-1).
-        val gen1 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
-        assertTrue(gen1 > 0)
-        assertEquals(-1L, manager.beginApplyLocked(state, emptySet(), 100, 80, rect1))
+            // 1. Initial sync queues gen 1; duplicate sync while in-flight is deduplicated (-1).
+            val gen1 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
+            assertTrue(gen1 > 0)
+            assertEquals(-1L, manager.beginApplyLocked(state, emptySet(), 100, 80, rect1))
 
-        // 2. Race A: teardown runs on EDT before AppKit completes gen 1.
-        val (tdGen, wasActive) = manager.beginTeardownLocked(state)
-        assertTrue(tdGen > gen1)
-        assertFalse(wasActive)
-        assertEquals(0, manager.activeWindowCount.get())
-        // AppKit completes gen 1 -> MUST instruct caller to detach, never leak active/count.
-        assertEquals(MacEditorP3LayerManager.ApplyOutcome.DETACH_NOW, manager.completeApplyLocked(state, gen1))
-        assertFalse(state.active)
-        assertEquals(0, manager.activeWindowCount.get())
+            // 2. Race A: teardown runs on EDT before AppKit completes gen 1.
+            val (tdGen, wasActive) = manager.beginTeardownLocked(state)
+            assertTrue(tdGen > gen1)
+            assertFalse(wasActive)
+            assertEquals(0, manager.activeWindowCount.get())
+            // AppKit completes gen 1 -> MUST instruct caller to detach, never leak active/count.
+            assertEquals(MacEditorP3LayerManager.ApplyOutcome.DETACH_NOW, manager.completeApplyLocked(state, gen1))
+            assertFalse(state.active)
+            assertEquals(0, manager.activeWindowCount.get())
 
-        // 3. Race A' / smooth resize: gen 3 starts, gen 4 supersedes before gen 3 commits.
-        val gen3 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
-        val gen4 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect2)
-        assertTrue(gen4 > gen3)
-        assertEquals(MacEditorP3LayerManager.ApplyOutcome.BECAME_ACTIVE, manager.completeApplyLocked(state, gen3))
-        assertTrue(state.active)
-        assertTrue(state.attachInFlight) // gen 4 still pending
-        assertEquals(1, manager.activeWindowCount.get())
-        assertEquals(MacEditorP3LayerManager.ApplyOutcome.STAYED_ACTIVE, manager.completeApplyLocked(state, gen4))
-        assertFalse(state.attachInFlight)
-        assertEquals(1, manager.activeWindowCount.get())
+            // 3. Race A' / smooth resize: gen 3 starts, gen 4 supersedes before gen 3 commits.
+            val gen3 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
+            val gen4 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect2)
+            assertTrue(gen4 > gen3)
+            assertEquals(MacEditorP3LayerManager.ApplyOutcome.BECAME_ACTIVE, manager.completeApplyLocked(state, gen3))
+            assertTrue(state.active)
+            assertTrue(state.attachInFlight) // gen 4 still pending
+            assertEquals(1, manager.activeWindowCount.get())
+            assertEquals(MacEditorP3LayerManager.ApplyOutcome.STAYED_ACTIVE, manager.completeApplyLocked(state, gen4))
+            assertFalse(state.attachInFlight)
+            assertEquals(1, manager.activeWindowCount.get())
 
-        // 4. Normal teardown drops active & count back to 0.
-        val (_, wasActiveOnTd) = manager.beginTeardownLocked(state)
-        assertTrue(wasActiveOnTd)
-        assertFalse(state.active)
-        assertEquals(0, manager.activeWindowCount.get())
+            // 4. Normal teardown drops active & count back to 0.
+            val (_, wasActiveOnTd) = manager.beginTeardownLocked(state)
+            assertTrue(wasActiveOnTd)
+            assertFalse(state.active)
+            assertEquals(0, manager.activeWindowCount.get())
 
-        // 5. Missing native layer aborts cleanly and clears cached geometry so retry isn't suppressed.
-        val gen5 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
-        manager.abortApplyNoNativeLayerLocked(state, gen5)
-        assertFalse(state.attachInFlight)
-        val gen6 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
-        assertTrue("retry after abort must not be deduplicated", gen6 > gen5)
-        assertEquals(MacEditorP3LayerManager.ApplyOutcome.BECAME_ACTIVE, manager.completeApplyLocked(state, gen6))
+            // 5. Missing native layer aborts cleanly and clears cached geometry so retry isn't suppressed.
+            val gen5 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
+            manager.abortApplyNoNativeLayerLocked(state, gen5)
+            assertFalse(state.attachInFlight)
+            val gen6 = manager.beginApplyLocked(state, emptySet(), 100, 80, rect1)
+            assertTrue("retry after abort must not be deduplicated", gen6 > gen5)
+            assertEquals(MacEditorP3LayerManager.ApplyOutcome.BECAME_ACTIVE, manager.completeApplyLocked(state, gen6))
 
-        // Abort while already active also clears unapplied cached geometry so retry isn't suppressed.
-        val gen7 = manager.beginApplyLocked(state, emptySet(), 120, 90, rect2)
-        assertTrue(gen7 > gen6)
-        manager.abortApplyNoNativeLayerLocked(state, gen7)
-        assertTrue(state.active)
-        assertFalse(state.attachInFlight)
-        val gen8 = manager.beginApplyLocked(state, emptySet(), 120, 90, rect2)
-        assertTrue("retry after active abort must not be deduplicated", gen8 > gen7)
-        assertEquals(MacEditorP3LayerManager.ApplyOutcome.STAYED_ACTIVE, manager.completeApplyLocked(state, gen8))
+            // Abort while already active also clears unapplied cached geometry so retry isn't suppressed.
+            val gen7 = manager.beginApplyLocked(state, emptySet(), 120, 90, rect2)
+            assertTrue(gen7 > gen6)
+            manager.abortApplyNoNativeLayerLocked(state, gen7)
+            assertTrue(state.active)
+            assertFalse(state.attachInFlight)
+            val gen8 = manager.beginApplyLocked(state, emptySet(), 120, 90, rect2)
+            assertTrue("retry after active abort must not be deduplicated", gen8 > gen7)
+            assertEquals(MacEditorP3LayerManager.ApplyOutcome.STAYED_ACTIVE, manager.completeApplyLocked(state, gen8))
 
-        // 6. markFailedLocked resets activeWindowCount and blocks further applies.
-        assertTrue(manager.markFailedLocked(state))
-        assertFalse(state.active)
-        assertTrue(state.failed)
-        assertEquals(0, manager.activeWindowCount.get())
-        assertEquals(-1L, manager.beginApplyLocked(state, emptySet(), 100, 80, rect2))
+            // 6. markFailedLocked resets activeWindowCount and blocks further applies.
+            assertTrue(manager.markFailedLocked(state))
+            assertFalse(state.active)
+            assertTrue(state.failed)
+            assertEquals(0, manager.activeWindowCount.get())
+            assertEquals(-1L, manager.beginApplyLocked(state, emptySet(), 100, 80, rect2))
+        } finally {
+            dummyWindow.dispose()
+        }
     }
 }

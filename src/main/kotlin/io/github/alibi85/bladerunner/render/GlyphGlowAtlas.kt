@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * transformed or custom-intensity glyphs to a compact fallback map sharing the same cap.
  */
 class GlyphGlowAtlas(
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
     private class FontMeta(
         val id: Int,
@@ -167,8 +167,10 @@ class GlyphGlowAtlas(
     }
 
     private fun evictToLimitLocked(targetTotal: Int) {
-        while (fastSize + (slowCache?.size ?: 0) > targetTotal) {
-            if (fastSize > 0) {
+        val sc = slowCache
+        val slowLimit = maxOf(1, cap ushr 1)
+        while (fastSize + (sc?.size ?: 0) > targetTotal) {
+            if (fastSize > 0 && (sc == null || sc.size <= slowLimit)) {
                 var h = clockHand
                 while (true) {
                     val v = values[h]
@@ -188,7 +190,7 @@ class GlyphGlowAtlas(
                     h = if (h + 1 == cap) 0 else h + 1
                 }
             } else {
-                val it = slowCache?.entries?.iterator() ?: break
+                val it = sc?.entries?.iterator() ?: break
                 if (!it.hasNext()) break
                 val old = it.next().value
                 it.remove()
@@ -229,7 +231,7 @@ class GlyphGlowAtlas(
             referenced[existing] = 1
             return
         }
-        evictToLimitLocked(maxEntries - 1)
+        evictToLimitLocked(cap - 1)
         val slot = freeList[--freeTop]
         keyLo[slot] = lo
         keyHi[slot] = hi
@@ -393,7 +395,7 @@ class GlyphGlowAtlas(
             val previous = sc.put(key, stored)
             if (previous != null && previous !== NULL_MASK) totalBytes -= previous.bytes
             if (mask != null) totalBytes += mask.bytes
-            evictToLimitLocked(maxEntries)
+            evictToLimitLocked(cap)
         }
         return mask
     }
