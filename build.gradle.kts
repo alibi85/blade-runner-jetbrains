@@ -93,7 +93,7 @@ intellijPlatform {
  * and zero extra timestamp headers (saves ~2.2 KB of ZIP header overhead vs ZipOutputStream).
  */
 object TightZip {
-    fun write(outFile: File, entries: List<Pair<String, ByteArray>>) {
+    fun write(outFile: File, entries: List<Pair<String, ByteArray>>, storeClassUpTo: Int = 0) {
     val out = ByteArrayOutputStream(131072)
     val central = ByteArrayOutputStream(16384)
     val crc = CRC32()
@@ -116,16 +116,19 @@ object TightZip {
         crc.update(raw)
         val crcVal = crc.value
 
-        deflater.reset()
-        deflater.setInput(raw)
-        deflater.finish()
-        val cmpOut = ByteArrayOutputStream(raw.size)
-        while (!deflater.finished()) {
-            val n = deflater.deflate(buf)
-            if (n > 0) cmpOut.write(buf, 0, n)
+        val forceStore = storeClassUpTo > 0 && name.endsWith(".class") && raw.size <= storeClassUpTo
+        val deflated = if (forceStore) raw else {
+            deflater.reset()
+            deflater.setInput(raw)
+            deflater.finish()
+            val cmpOut = ByteArrayOutputStream(raw.size)
+            while (!deflater.finished()) {
+                val n = deflater.deflate(buf)
+                if (n > 0) cmpOut.write(buf, 0, n)
+            }
+            cmpOut.toByteArray()
         }
-        val deflated = cmpOut.toByteArray()
-        val useDeflate = deflated.size < raw.size
+        val useDeflate = !forceStore && deflated.size < raw.size
         val payload = if (useDeflate) deflated else raw
         val method = if (useDeflate) 8 else 0
         val offset = out.size().toLong()
@@ -334,7 +337,12 @@ tasks {
                     packedEntries += entry.name to bytes
                 }
             }
-            TightZip.write(jarFile, packedEntries)
+            // Store tiny <= 600 B .class entries adjacent & uncompressed so outer ZIP shares their constant-pool LZ77 dictionary.
+            val orderedEntries = packedEntries.sortedWith(
+                compareBy<Pair<String, ByteArray>> { it.first.endsWith(".class") && it.second.size <= 600 }
+                    .thenBy { it.first },
+            )
+            TightZip.write(jarFile, orderedEntries, storeClassUpTo = 600)
             logger.lifecycle(
                 "Shrunk plugin JAR: ${inputCopy.length()} B -> ${shrunkJar.length()} B (ProGuard) -> ${jarFile.length()} B (tight Deflate-9)",
             )

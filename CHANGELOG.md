@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-07
+
+- Added editor-scoped native Display P3 rendering on macOS wide-gamut displays while keeping IDE chrome in sRGB and isolating macOS APIs on Linux/Windows.
+- Balanced keyword syntax colors for JS/TS, PHP, C/C++, C#, and Ruby without overwriting semantic highlights, `#if 0` blocks, or erased identifiers.
+- Updated the ANSI 0–15 terminal palette with warmer yellow (`#FFD088`), crisper cyan (`#1DB6BD`), and brighter accents.
+- Cut plugin archive size by over 50% and sped up glow rendering, with thread-local dynamic-unload, blur-cache, and atlas-eviction fixes.
+
 ## [1.0.2] - 2026-12-03
 
 - Updated plugin icon to enlarged crimson framing with wet-street neon reflection.
