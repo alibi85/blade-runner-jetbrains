@@ -7,10 +7,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.awt.Color
 import java.awt.Font
+import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
 import java.awt.Window
 import java.awt.image.BufferedImage
@@ -344,6 +346,7 @@ class MacEditorP3LayerManagerTest {
 
     @Test
     fun concurrentAttachTeardownGenerationTransitionsStayBalanced() {
+        assumeFalse("Requires non-headless AWT Window (covered on Linux via xvfb-run)", GraphicsEnvironment.isHeadless())
         val manager = MacEditorP3LayerManager()
         val dummyWindow = Window(null)
         val state = MacEditorP3LayerManager.WindowState(dummyWindow)

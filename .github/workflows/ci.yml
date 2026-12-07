@@ -34,6 +34,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew test \
             --tests "io.github.alibi85.bladerunner.ui.BladeRunnerGlowGraphics2DTest" \
             --tests "io.github.alibi85.bladerunner.render.DeviceScaleTest" \
+            --tests "io.github.alibi85.bladerunner.render.MacEditorP3LayerManagerTest" \
             --tests "io.github.alibi85.bladerunner.distribution.ShrunkDistributionTest" \
             -Pheadless=false -PuiScale=1.5 --stacktrace
 
