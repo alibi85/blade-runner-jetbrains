@@ -62,8 +62,18 @@ object RainbowBracketScanner {
             val rgb = foregroundRgb and 0xFFFFFF
             if (rgb == 0x606870 || rgb == 0xFCEEA8) return true
         }
+        return matchesSkipTokenName(tokenTypeName)
+    }
+
+    internal fun matchesSkipTokenName(tokenTypeName: String?): Boolean {
         if (tokenTypeName.isNullOrEmpty()) return false
-        val upper = tokenTypeName.uppercase()
+        var upper: String = tokenTypeName
+        for (i in 0 until tokenTypeName.length) {
+            if (tokenTypeName[i] in 'a'..'z') {
+                upper = tokenTypeName.uppercase()
+                break
+            }
+        }
         for (kw in SKIP_TOKEN_KEYWORDS) {
             if (upper.contains(kw)) return true
         }
@@ -83,32 +93,32 @@ object RainbowBracketScanner {
         if (len == 0 || len > MAX_DOCUMENT_LENGTH) return emptyList()
 
         val result = ArrayList<BracketSpan>()
-        val stack = ArrayDeque<Char>()
+        var stack = CharArray(64)
+        var depth = 0
         for (i in 0 until len) {
             if ((i and 2047) == 0) checkCanceled()
             val ch = text[i]
-            val isOpen = ch == '(' || ch == '[' || ch == '{'
-            val isClose = ch == ')' || ch == ']' || ch == '}'
-            if (!isOpen && !isClose) continue
+            val expectedOpen: Char = when (ch) {
+                '(', '[', '{' -> '\u0000'
+                ')' -> '('
+                ']' -> '['
+                '}' -> '{'
+                else -> continue
+            }
             if (skipOffset(i)) continue
 
-            if (isOpen) {
-                val depth = stack.size
-                stack.addLast(ch)
+            if (expectedOpen == '\u0000') {
+                if (depth == stack.size) {
+                    stack = stack.copyOf(stack.size * 2)
+                }
+                stack[depth] = ch
+                result.add(BracketSpan(i, depth))
+                depth++
+            } else if (depth > 0 && stack[depth - 1] == expectedOpen) {
+                depth--
                 result.add(BracketSpan(i, depth))
             } else {
-                val expectedOpen = when (ch) {
-                    ')' -> '('
-                    ']' -> '['
-                    '}' -> '{'
-                    else -> ' '
-                }
-                if (stack.isNotEmpty() && stack.last() == expectedOpen) {
-                    stack.removeLast()
-                    result.add(BracketSpan(i, stack.size))
-                } else {
-                    result.add(BracketSpan(i, 0, unmatched = true))
-                }
+                result.add(BracketSpan(i, 0, unmatched = true))
             }
         }
         return result

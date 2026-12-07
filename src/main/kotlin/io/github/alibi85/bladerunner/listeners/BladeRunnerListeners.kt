@@ -17,7 +17,7 @@ private const val PLUGIN_ID = "io.github.alibi85.bladerunner"
 
 class BladeRunnerStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
-        BladeRunnerGlowService.getInstance().ensureInstalled()
+        BladeRunnerGlowService.getInstance().ensureInstalled(syncNativeP3 = false)
         BladeRunnerGlowService.getInstance().refresh()
     }
 }
@@ -25,13 +25,14 @@ class BladeRunnerStartupActivity : ProjectActivity {
 class BladeRunnerAppActivationListener : ApplicationActivationListener {
     override fun applicationActivated(ideFrame: IdeFrame) {
         MacDisplayGamutDetector.invalidateCache()
-        BladeRunnerGlowService.getInstance().ensureInstalled()
+        BladeRunnerGlowService.getInstance().ensureInstalled(syncNativeP3 = false)
+        BladeRunnerGlowService.getInstance().syncNativeP3()
     }
 }
 
 class BladeRunnerColorsListener : EditorColorsListener {
     override fun globalSchemeChange(scheme: EditorColorsScheme?) {
-        BladeRunnerGlowService.getInstance().ensureInstalled()
+        BladeRunnerGlowService.getInstance().ensureInstalled(syncNativeP3 = false)
         BladeRunnerGlowService.getInstance().refresh(clearAtlas = true)
     }
 }
@@ -46,7 +47,7 @@ class BladeRunnerDynamicPluginListener : DynamicPluginListener {
     override fun pluginLoaded(pluginDescriptor: IdeaPluginDescriptor) {
         val id = pluginDescriptor.pluginId.idString
         if (id == PLUGIN_ID) {
-            BladeRunnerGlowService.getInstance().ensureInstalled()
+            BladeRunnerGlowService.getInstance().ensureInstalled(syncNativeP3 = false)
             BladeRunnerGlowService.getInstance().refresh(clearAtlas = true)
         } else if (id in RainbowBracketScanner.THIRD_PARTY_RAINBOW_PLUGIN_IDS) {
             BladeRunnerGlowService.getInstance().refresh()

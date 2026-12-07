@@ -23,6 +23,7 @@ import io.github.alibi85.bladerunner.highlighting.RainbowBracketHighlightingPass
 import io.github.alibi85.bladerunner.highlighting.RainbowBracketScanner
 import io.github.alibi85.bladerunner.render.GlyphGlowAtlas
 import io.github.alibi85.bladerunner.render.MacDisplayGamutDetector
+import io.github.alibi85.bladerunner.render.MacEditorP3LayerManager
 import io.github.alibi85.bladerunner.settings.BladeRunnerSettings
 import java.awt.Component
 import java.awt.Window
@@ -32,6 +33,7 @@ import kotlin.math.ceil
 class BladeRunnerGlowService : Disposable {
 
     val atlas: GlyphGlowAtlas = GlyphGlowAtlas()
+    private val p3LayerManager: MacEditorP3LayerManager = MacEditorP3LayerManager()
 
     private val lock = Any()
     private var installed = false
@@ -60,7 +62,7 @@ class BladeRunnerGlowService : Disposable {
         }
     }
 
-    fun ensureInstalled() {
+    fun ensureInstalled(syncNativeP3: Boolean = true) {
         val app = ApplicationManager.getApplication() ?: return
         if (app.isHeadlessEnvironment) return
 
@@ -82,11 +84,13 @@ class BladeRunnerGlowService : Disposable {
                         target = classifyTarget(component),
                         isSchemeActive = { isSchemeMatched() },
                         componentConfig = component.graphicsConfiguration,
+                        isNativeP3 = p3LayerManager.isNativeP3ActiveFor(component),
                     )
                 }
             }
             Disposer.register(parent, cgDisposable)
             EditorFactory.getInstance().eventMulticaster.addDocumentListener(documentListener, parent)
+            p3LayerManager.install(parent, initialSync = syncNativeP3) { isNativeP3Active() }
         }
     }
 
@@ -109,6 +113,18 @@ class BladeRunnerGlowService : Disposable {
             PluginManagerCore.isPluginInstalled(pluginId) && !PluginManagerCore.isDisabled(pluginId)
         }
 
+    fun isNativeP3Active(): Boolean {
+        if (disposed) return false
+        ApplicationManager.getApplication() ?: return false
+        if (PowerSaveMode.isEnabled()) return false
+        if (!BladeRunnerSettings.getInstance().state.nativeP3) return false
+        return isSchemeMatched()
+    }
+
+    fun syncNativeP3() {
+        p3LayerManager.syncAllWindows()
+    }
+
     fun isRainbowBracketsActive(): Boolean {
         if (disposed) return false
         ApplicationManager.getApplication() ?: return false
@@ -119,12 +135,24 @@ class BladeRunnerGlowService : Disposable {
     fun refresh(clearAtlas: Boolean = false) {
         if (clearAtlas) atlas.clear()
         MacDisplayGamutDetector.invalidateCache()
-        restartHighlightingPasses("BladeRunnerRefresh")
         val app = ApplicationManager.getApplication() ?: return
+        if (!app.isDisposed && !isRainbowBracketsActive()) {
+            if (app.isDispatchThread) {
+                RainbowBracketHighlightingPass.clearAllEditors()
+            } else {
+                app.invokeLater {
+                    if (!isRainbowBracketsActive()) {
+                        RainbowBracketHighlightingPass.clearAllEditors()
+                    }
+                }
+            }
+        }
+        p3LayerManager.syncAllWindows()
+        restartHighlightingPasses("BladeRunnerRefresh")
         if (app.isHeadlessEnvironment) return
         app.invokeLater {
             for (window in Window.getWindows()) {
-                if (window.isDisplayable) window.repaint()
+                MacEditorP3LayerManager.repaintWindowAndEditors(window)
             }
         }
     }

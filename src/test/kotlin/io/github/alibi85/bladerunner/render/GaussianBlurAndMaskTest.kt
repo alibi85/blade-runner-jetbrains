@@ -94,4 +94,37 @@ class GaussianBlurAndMaskTest {
         assertEquals(0, atlas.size)
         assertEquals(0L, atlas.bytes)
     }
+
+    @Test
+    fun atlasIsolatesTransformedFontAndCachesEmptyGlyphOutlines() {
+        val atlas = GlyphGlowAtlas(maxEntries = 16)
+        val plain = Font(Font.MONOSPACED, Font.PLAIN, 14)
+        val sheared = plain.deriveFont(AffineTransform.getShearInstance(-0.22, 0.0))
+        val frc = FontRenderContext(AffineTransform(), true, true)
+
+        val gvPlain = plain.createGlyphVector(frc, "A")
+        val gvSheared = sheared.createGlyphVector(frc, "A")
+        val maskPlain = atlas.getOrRender(gvPlain.getGlyphCode(0), plain, 0x65FFBC, GlowTier.WIDEST, 2f, 100, 100, null) {
+            gvPlain.getGlyphOutline(0)
+        }
+        val maskSheared = atlas.getOrRender(gvSheared.getGlyphCode(0), sheared, 0x65FFBC, GlowTier.WIDEST, 2f, 100, 100, null) {
+            gvSheared.getGlyphOutline(0)
+        }
+        assertNotNull(maskPlain)
+        assertNotNull(maskSheared)
+        assertTrue("Sheared font must not collide with plain font in GlyphGlowAtlas", maskPlain !== maskSheared)
+
+        // Space glyph has empty outline -> returns null and caches null sentinel (subsequent lookup is a hit)
+        val gvSpace = plain.createGlyphVector(frc, " ")
+        val firstSpace = atlas.getOrRender(gvSpace.getGlyphCode(0), plain, 0x65FFBC, GlowTier.WIDEST, 2f, 100, 100, null) {
+            gvSpace.getGlyphOutline(0)
+        }
+        val hitsBefore = atlas.hits
+        val secondSpace = atlas.getOrRender(gvSpace.getGlyphCode(0), plain, 0x65FFBC, GlowTier.WIDEST, 2f, 100, 100, null) {
+            gvSpace.getGlyphOutline(0)
+        }
+        assertEquals(null, firstSpace)
+        assertEquals(null, secondSpace)
+        assertEquals(hitsBefore + 1, atlas.hits)
+    }
 }

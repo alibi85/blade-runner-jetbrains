@@ -334,6 +334,34 @@ class MacDisplayGamutAndP3RenderingTest {
     }
 
     @Test
+    fun outOfGamutP3ColorsUseHuePreservingScaling() {
+        // Out-of-gamut pink #FF83A8 (unclamped linear sRGB R > 1.0): scales G/B down instead of
+        // per-channel clamping (#FF7AA8), keeping Display P3 saturation intact (#FF719C).
+        val pink = DisplayP3ColorMapper.mapDisplayP3ToSrgbHuePreserving(0xFF83A8)
+        assertEquals(255, pink.red)
+        assertTrue("Expected hue-preserving green < naive clamped 122, got ${pink.green}", pink.green < 118)
+        assertTrue("Expected hue-preserving blue < naive clamped 168, got ${pink.blue}", pink.blue < 162)
+
+        // Out-of-gamut gold #FFD088 scales G/B slightly below clamped #FFCE7C
+        val gold = DisplayP3ColorMapper.mapDisplayP3ToSrgbHuePreserving(0xFFD088)
+        assertEquals(255, gold.red)
+        assertTrue("Expected hue-preserving gold green < 206, got ${gold.green}", gold.green < 204)
+
+        // In-gamut teal #72E7CC needs no scaling
+        val teal = DisplayP3ColorMapper.mapDisplayP3ToSrgbHuePreserving(0x72E7CC)
+        assertEquals(Color(45, 234, 203), teal)
+
+        // Pure shadow color and crisp link/ANSI accents are also compensated on macOS
+        if (DisplayP3ColorMapper.isSupportedPlatform) {
+            for (rgb in intArrayOf(0x65FFBC, 0xFF6090, 0x3878D0, 0x62C8FF, 0x84F9FC)) {
+                val c = Color(rgb)
+                assertNotEquals("Expected P3 compensation for 0x${rgb.toString(16)}", c, DisplayP3ColorMapper.compensate(c))
+                assertNotEquals(rgb, DisplayP3ColorMapper.compensateRgb(rgb))
+            }
+        }
+    }
+
+    @Test
     fun liveMacOsAppKitDisplayGamutProbeMatchesAwtScreenDevices() {
         if (!DisplayP3ColorMapper.isSupportedPlatform) return
 

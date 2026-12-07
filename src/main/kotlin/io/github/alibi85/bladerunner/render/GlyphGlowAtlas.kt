@@ -4,6 +4,7 @@ import io.github.alibi85.bladerunner.BladeRunnerPalette.GlowTier
 import java.awt.Font
 import java.awt.Shape
 import java.awt.geom.AffineTransform
+import java.awt.image.BufferedImage
 import kotlin.math.roundToInt
 
 /**
@@ -23,13 +24,17 @@ class GlyphGlowAtlas(
         val intensityPercent: Int,
         val spreadPercent: Int,
         val glyphTransform: AffineTransform?,
+        val fontTransform: AffineTransform? = null,
     )
 
     private val lock = Any()
-    private val cache = object : LinkedHashMap<Key, GlowMask?>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, GlowMask?>): Boolean {
+    private val cache = object : LinkedHashMap<Key, GlowMask>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, GlowMask>): Boolean {
             if (size > maxEntries) {
-                eldest.value?.let { totalBytes -= it.bytes }
+                val mask = eldest.value
+                if (mask !== NULL_MASK) {
+                    totalBytes -= mask.bytes
+                }
                 return true
             }
             return false
@@ -39,14 +44,11 @@ class GlyphGlowAtlas(
     @Volatile
     private var totalBytes: Long = 0L
 
-    @Volatile
-    var hits: Long = 0L
-        private set
+    private var hitCount: Long = 0L
+    private var missCount: Long = 0L
 
-    @Volatile
-    var misses: Long = 0L
-        private set
-
+    val hits: Long get() = synchronized(lock) { hitCount }
+    val misses: Long get() = synchronized(lock) { missCount }
     val size: Int get() = synchronized(lock) { cache.size }
     val bytes: Long get() = totalBytes
 
@@ -61,7 +63,8 @@ class GlyphGlowAtlas(
         glyphTransform: AffineTransform?,
         outlineProvider: () -> Shape,
     ): GlowMask? {
-        val normalizedTransform = glyphTransform?.takeUnless { it.isIdentity }
+        val normalizedGlyphTx = glyphTransform?.takeUnless { it.isIdentity }
+        val normalizedFontTx = if (font.isTransformed) font.transform.takeUnless { it.isIdentity } else null
         val key = Key(
             glyphCode = glyphCode,
             fontName = font.fontName,
@@ -72,13 +75,15 @@ class GlyphGlowAtlas(
             scaleHundredths = (sysScale * 100f).roundToInt(),
             intensityPercent = intensityPercent,
             spreadPercent = spreadPercent,
-            glyphTransform = normalizedTransform,
+            glyphTransform = normalizedGlyphTx,
+            fontTransform = normalizedFontTx,
         )
 
         synchronized(lock) {
-            if (cache.containsKey(key)) {
-                hits++
-                return cache[key]
+            val cached = cache[key]
+            if (cached != null) {
+                hitCount++
+                return if (cached === NULL_MASK) null else cached
             }
         }
 
@@ -89,14 +94,15 @@ class GlyphGlowAtlas(
             tier = tier,
             argb = rgb,
             sysScale = sysScale,
-            intensityScale = intensityPercent / 100f,
-            spreadScale = spreadPercent / 100f,
+            intensityScale = intensityPercent * 0.01f,
+            spreadScale = spreadPercent * 0.01f,
         )
 
         synchronized(lock) {
-            misses++
-            val previous = cache.put(key, mask)
-            if (previous != null) totalBytes -= previous.bytes
+            missCount++
+            val stored = mask ?: NULL_MASK
+            val previous = cache.put(key, stored)
+            if (previous != null && previous !== NULL_MASK) totalBytes -= previous.bytes
             if (mask != null) totalBytes += mask.bytes
         }
         return mask
@@ -111,5 +117,6 @@ class GlyphGlowAtlas(
 
     companion object {
         const val DEFAULT_MAX_ENTRIES: Int = 1500
+        private val NULL_MASK = GlowMask(BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE), 0, 0)
     }
 }

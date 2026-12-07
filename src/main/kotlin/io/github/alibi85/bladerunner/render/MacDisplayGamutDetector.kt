@@ -28,15 +28,27 @@ object MacDisplayGamutDetector {
     )
 
     /**
-     * Parses OpenJDK macOS `CGraphicsDevice.getIDstring()` (`"Display <uint32>"`).
+     * Parses OpenJDK macOS `CGraphicsDevice.getIDstring()` (`"Display <uint32>"`) without allocating substrings.
      * Returns `null` for offscreen buffers (`"BufferedImage"`), Linux/Windows IDs, or malformed values.
      */
     fun parseMacDisplayId(idString: String?): Long? {
-        if (idString == null || !idString.startsWith(DISPLAY_ID_PREFIX)) return null
-        val suffix = idString.substring(DISPLAY_ID_PREFIX.length)
-        if (suffix.isEmpty()) return null
-        val parsed = suffix.toLongOrNull() ?: return null
-        return if (parsed >= 0L) parsed else null
+        val value = parseMacDisplayIdUnboxed(idString)
+        return if (value >= 0L) value else null
+    }
+
+    internal fun parseMacDisplayIdUnboxed(idString: String?): Long {
+        if (idString == null) return -1L
+        val len = idString.length
+        val prefixLen = DISPLAY_ID_PREFIX.length
+        if (len <= prefixLen || !idString.startsWith(DISPLAY_ID_PREFIX)) return -1L
+        var acc = 0L
+        for (i in prefixLen until len) {
+            val digit = idString[i] - '0'
+            if (digit !in 0..9) return -1L
+            if (acc > (Long.MAX_VALUE - digit) / 10L) return -1L
+            acc = acc * 10L + digit
+        }
+        return acc
     }
 
     /**
@@ -113,10 +125,24 @@ internal class DisplayGamutCache(
     private val clockNanos: () -> Long = System::nanoTime,
     private val ttlNanos: Long = MacDisplayGamutDetector.DEFAULT_TTL_NANOS,
 ) {
-    private data class Snapshot(
-        val displays: Map<Long, Boolean>,
+    private class Snapshot(
+        val ids: LongArray,
+        val gamuts: BooleanArray,
         val expiresAtNanos: Long,
-    )
+    ) {
+        @Volatile
+        var lastDevice: java.awt.GraphicsDevice? = null
+
+        @Volatile
+        var lastDeviceId: Long = -2L
+
+        fun lookup(displayId: Long): Boolean {
+            for (i in ids.indices) {
+                if (ids[i] == displayId) return gamuts[i]
+            }
+            return false
+        }
+    }
 
     @Volatile
     private var snapshot: Snapshot? = null
@@ -127,43 +153,65 @@ internal class DisplayGamutCache(
         graphicsConfig: GraphicsConfiguration?,
         componentConfig: GraphicsConfiguration? = null,
     ): Boolean {
-        val displayId = resolveDisplayId(graphicsConfig, componentConfig) ?: return false
-        return currentDisplays()[displayId] == true
+        val snap = currentSnapshot()
+        val dev1 = graphicsConfig?.device
+        if (dev1 != null) {
+            val id1 = resolveDeviceId(snap, dev1)
+            if (id1 >= 0L) return snap.lookup(id1)
+        }
+        val dev2 = componentConfig?.device
+        if (dev2 != null) {
+            val id2 = resolveDeviceId(snap, dev2)
+            if (id2 >= 0L) return snap.lookup(id2)
+        }
+        return false
     }
 
-    fun isWideGamut(displayId: Long): Boolean = currentDisplays()[displayId] == true
+    fun isWideGamut(displayId: Long): Boolean = currentSnapshot().lookup(displayId)
 
     fun invalidate() {
         snapshot = null
     }
 
-    private fun resolveDisplayId(
-        graphicsConfig: GraphicsConfiguration?,
-        componentConfig: GraphicsConfiguration?,
-    ): Long? {
-        MacDisplayGamutDetector.parseMacDisplayId(graphicsConfig?.device?.getIDstring())?.let { return it }
-        return MacDisplayGamutDetector.parseMacDisplayId(componentConfig?.device?.getIDstring())
+    private fun resolveDeviceId(snap: Snapshot, device: java.awt.GraphicsDevice): Long {
+        if (device === snap.lastDevice) {
+            val cachedId = snap.lastDeviceId
+            if (cachedId >= -1L) return cachedId
+        }
+        val parsed = MacDisplayGamutDetector.parseMacDisplayIdUnboxed(device.getIDstring())
+        if (parsed >= 0L) {
+            snap.lastDeviceId = parsed
+            snap.lastDevice = device
+        }
+        return parsed
     }
 
-    private fun currentDisplays(): Map<Long, Boolean> {
+    private fun currentSnapshot(): Snapshot {
         val now = clockNanos()
         val cached = snapshot
         if (cached != null && now < cached.expiresAtNanos) {
-            return cached.displays
+            return cached
         }
         return synchronized(lock) {
             val recheck = snapshot
             val currentNow = clockNanos()
             if (recheck != null && currentNow < recheck.expiresAtNanos) {
-                recheck.displays
+                recheck
             } else {
                 val fresh = try {
                     probe()
                 } catch (_: Throwable) {
                     emptyMap()
                 }
-                snapshot = Snapshot(fresh, currentNow + ttlNanos)
-                fresh
+                val ids = LongArray(fresh.size)
+                val gamuts = BooleanArray(fresh.size)
+                var idx = 0
+                for ((id, isP3) in fresh) {
+                    ids[idx] = id
+                    gamuts[idx] = isP3
+                    idx++
+                }
+                Snapshot(ids, gamuts, currentNow + ttlNanos).also { snapshot = it }
             }
         }
     }

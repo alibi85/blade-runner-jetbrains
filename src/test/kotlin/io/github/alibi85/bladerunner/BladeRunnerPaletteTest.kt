@@ -44,6 +44,34 @@ class BladeRunnerPaletteTest {
     }
 
     @Test
+    fun shadowColorsCompensateEveryGlowingAccentAndPreserveUnmapped() {
+        val expectedShadows = listOf(
+            0x72E7CC to 0x65FFBC,
+            0x34BA9A to 0x2CFFA2,
+            0x1DB6BD to 0x1AFFE8,
+            0x20C8B0 to 0x1AFFB5,
+            0xFF83A8 to 0xFF627B,
+            0xFF876D to 0xFF664A,
+            0xFF5266 to 0xFF3745,
+            0xEB4614 to 0xFF3123,
+            0xFF0040 to 0xFF1530,
+            0xFF2870 to 0xFF1F4C,
+            0xF2245C to 0xFF1D40,
+            0xFFD088 to 0xFFB85F,
+            0xF0B040 to 0xFF9D31,
+            0xFEF998 to 0xFFEB6D,
+            0x55A2FF to 0x4299FF,
+        )
+        for ((core, shadow) in expectedShadows) {
+            assertEquals(shadow, BladeRunnerPalette.shadowRgbFor(core))
+            assertEquals(shadow, BladeRunnerPalette.shadowRgbFor((0xFF shl 24) or core))
+        }
+        // Unmapped non-glowing colors return unchanged 24-bit RGB
+        assertEquals(0xE8EEF5, BladeRunnerPalette.shadowRgbFor(0xFFE8EEF5.toInt()))
+        assertEquals(0x123456, BladeRunnerPalette.shadowRgbFor(0x80123456.toInt()))
+    }
+
+    @Test
     fun schemeNameDetectionHandlesUserCustomizedCopy() {
         assertTrue(BladeRunnerPalette.isBladeRunnerScheme("Blade Runner"))
         assertTrue(BladeRunnerPalette.isBladeRunnerScheme("_@user_Blade Runner"))

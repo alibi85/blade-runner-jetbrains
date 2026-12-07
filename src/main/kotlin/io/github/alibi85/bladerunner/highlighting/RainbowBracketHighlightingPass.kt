@@ -91,18 +91,22 @@ class RainbowBracketHighlightingPass(
         }
 
         val text = myDocument.charsSequence
-        val skipRanges = collectSkipRanges(editor, textLength)
+        val skipRanges = collectPackedSkipRanges(editor, textLength)
+        val skipCount = skipRanges.size
         var rangeIdx = 0
         collectedSpans = RainbowBracketScanner.computeBracketSpans(
             text = text,
             checkCanceled = { ProgressManager.checkCanceled() },
         ) { offset ->
-            while (rangeIdx < skipRanges.size && skipRanges[rangeIdx].second <= offset) {
+            while (rangeIdx < skipCount && (skipRanges[rangeIdx] and 0xFFFFFFFFL).toInt() <= offset) {
                 rangeIdx++
             }
-            rangeIdx < skipRanges.size &&
-                offset >= skipRanges[rangeIdx].first &&
-                offset < skipRanges[rangeIdx].second
+            if (rangeIdx < skipCount) {
+                val packed = skipRanges[rangeIdx]
+                offset >= (packed ushr 32).toInt() && offset < (packed and 0xFFFFFFFFL).toInt()
+            } else {
+                false
+            }
         }
     }
 
@@ -111,39 +115,66 @@ class RainbowBracketHighlightingPass(
         applySpansToEditor(editor, collectedSpans)
     }
 
-    private fun collectSkipRanges(editor: Editor, textLength: Int): List<Pair<Int, Int>> {
-        if (textLength == 0) return emptyList()
+    private fun collectPackedSkipRanges(editor: Editor, textLength: Int): LongArray {
+        if (textLength == 0) return EMPTY_LONG_ARRAY
         val iterator = try {
             editor.highlighter.createIterator(0)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            return emptyList()
+            return EMPTY_LONG_ARRAY
         }
-        val ranges = ArrayList<Pair<Int, Int>>()
+        var ranges = LongArray(64)
+        var size = 0
+        val tokenDecisionCache = java.util.IdentityHashMap<com.intellij.psi.tree.IElementType, Boolean>(32)
         var steps = 0
         while (!iterator.atEnd()) {
             if ((steps++ and 1023) == 0) ProgressManager.checkCanceled()
             val start = iterator.start
             val end = iterator.end
             if (start >= textLength) break
-            val tokenName = iterator.tokenType?.toString()
-            val fg = try {
-                iterator.textAttributes.foregroundColor?.rgb
+            val fgColor = try {
+                iterator.textAttributes.foregroundColor
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 null
             }
-            if (RainbowBracketScanner.shouldSkipToken(tokenName, fg)) {
-                ranges.add(start to end.coerceAtMost(textLength))
+            var skip = false
+            if (fgColor != null) {
+                val rgb = fgColor.rgb and 0xFFFFFF
+                skip = rgb == 0x606870 || rgb == 0xFCEEA8
+            }
+            if (!skip) {
+                val tokenType = iterator.tokenType
+                if (tokenType != null) {
+                    val cached = tokenDecisionCache[tokenType]
+                    skip = if (cached != null) {
+                        cached
+                    } else {
+                        RainbowBracketScanner.matchesSkipTokenName(tokenType.toString()).also {
+                            tokenDecisionCache[tokenType] = it
+                        }
+                    }
+                }
+            }
+            if (skip) {
+                val clampedEnd = end.coerceAtMost(textLength)
+                if (size > 0 && (ranges[size - 1] and 0xFFFFFFFFL).toInt() >= start) {
+                    val prevStart = (ranges[size - 1] ushr 32)
+                    ranges[size - 1] = (prevStart shl 32) or (clampedEnd.toLong() and 0xFFFFFFFFL)
+                } else {
+                    if (size == ranges.size) ranges = ranges.copyOf(ranges.size * 2)
+                    ranges[size++] = (start.toLong() shl 32) or (clampedEnd.toLong() and 0xFFFFFFFFL)
+                }
             }
             iterator.advance()
         }
-        return ranges
+        return if (size == 0) EMPTY_LONG_ARRAY else ranges.copyOf(size)
     }
 
     companion object {
+        private val EMPTY_LONG_ARRAY = LongArray(0)
         internal val HIGHLIGHTERS_KEY: Key<List<RangeHighlighter>> =
             Key.create("io.github.alibi85.bladerunner.rainbowBracketHighlighters")
 

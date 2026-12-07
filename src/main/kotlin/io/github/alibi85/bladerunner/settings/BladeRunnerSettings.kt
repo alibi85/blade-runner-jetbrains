@@ -15,6 +15,7 @@ class BladeRunnerSettings : PersistentStateComponent<BladeRunnerSettings.State> 
 
     data class State(
         var enabled: Boolean = true,
+        var nativeP3: Boolean = true,
     )
 
     @Volatile
