@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ApplicationActivationListener
 import com.intellij.openapi.editor.colors.EditorColorsListener
 import com.intellij.openapi.editor.colors.EditorColorsScheme
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.wm.IdeFrame
 import io.github.alibi85.bladerunner.highlighting.RainbowBracketScanner
@@ -24,7 +25,7 @@ class BladeRunnerStartupActivity : ProjectActivity {
 
 class BladeRunnerAppActivationListener : ApplicationActivationListener {
     override fun applicationActivated(ideFrame: IdeFrame) {
-        MacDisplayGamutDetector.invalidateCache()
+        if (SystemInfo.isMac) MacDisplayGamutDetector.invalidateCache()
         BladeRunnerGlowService.getInstance().ensureInstalled(syncNativeP3 = false)
         BladeRunnerGlowService.getInstance().syncNativeP3()
     }

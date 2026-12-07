@@ -17,6 +17,7 @@ import com.intellij.openapi.editor.impl.EditorComponentImpl
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.ui.JBSwingUtilities
 import io.github.alibi85.bladerunner.BladeRunnerPalette
 import io.github.alibi85.bladerunner.highlighting.RainbowBracketHighlightingPass
@@ -27,13 +28,14 @@ import io.github.alibi85.bladerunner.render.MacEditorP3LayerManager
 import io.github.alibi85.bladerunner.settings.BladeRunnerSettings
 import java.awt.Component
 import java.awt.Window
+import javax.swing.SwingUtilities
 import kotlin.math.ceil
 
 @Service(Service.Level.APP)
 class BladeRunnerGlowService : Disposable {
 
     val atlas: GlyphGlowAtlas = GlyphGlowAtlas()
-    private val p3LayerManager: MacEditorP3LayerManager = MacEditorP3LayerManager()
+    private val p3LayerManager: MacEditorP3LayerManager? = if (SystemInfo.isMac) MacEditorP3LayerManager() else null
 
     private val lock = Any()
     private var installed = false
@@ -84,13 +86,13 @@ class BladeRunnerGlowService : Disposable {
                         target = classifyTarget(component),
                         isSchemeActive = { isSchemeMatched() },
                         componentConfig = component.graphicsConfiguration,
-                        isNativeP3 = p3LayerManager.isNativeP3ActiveFor(component),
+                        isNativeP3 = p3LayerManager?.isNativeP3ActiveFor(component) == true,
                     )
                 }
             }
             Disposer.register(parent, cgDisposable)
             EditorFactory.getInstance().eventMulticaster.addDocumentListener(documentListener, parent)
-            p3LayerManager.install(parent, initialSync = syncNativeP3) { isNativeP3Active() }
+            p3LayerManager?.install(parent, initialSync = syncNativeP3) { isNativeP3Active() }
         }
     }
 
@@ -122,7 +124,7 @@ class BladeRunnerGlowService : Disposable {
     }
 
     fun syncNativeP3() {
-        p3LayerManager.syncAllWindows()
+        p3LayerManager?.syncAllWindows()
     }
 
     fun isRainbowBracketsActive(): Boolean {
@@ -134,7 +136,7 @@ class BladeRunnerGlowService : Disposable {
 
     fun refresh(clearAtlas: Boolean = false) {
         if (clearAtlas) atlas.clear()
-        MacDisplayGamutDetector.invalidateCache()
+        if (SystemInfo.isMac) MacDisplayGamutDetector.invalidateCache()
         val app = ApplicationManager.getApplication() ?: return
         if (!app.isDisposed && !isRainbowBracketsActive()) {
             if (app.isDispatchThread) {
@@ -147,12 +149,12 @@ class BladeRunnerGlowService : Disposable {
                 }
             }
         }
-        p3LayerManager.syncAllWindows()
+        p3LayerManager?.syncAllWindows()
         restartHighlightingPasses("BladeRunnerRefresh")
         if (app.isHeadlessEnvironment) return
         app.invokeLater {
             for (window in Window.getWindows()) {
-                MacEditorP3LayerManager.repaintWindowAndEditors(window)
+                repaintWindowAndEditors(window)
             }
         }
     }
@@ -205,5 +207,27 @@ class BladeRunnerGlowService : Disposable {
     companion object {
         fun getInstance(): BladeRunnerGlowService =
             ApplicationManager.getApplication().getService(BladeRunnerGlowService::class.java)
+
+        /**
+         * Repaints [window] and explicitly invokes `repaint()` on each showing editor's
+         * `contentComponent` inside [window] so `2026.3`'s `EditorPainterCache` invalidates
+         * cached line-band tiles when glow or native Display P3 state changes.
+         */
+        fun repaintWindowAndEditors(window: Window) {
+            if (!window.isDisplayable) return
+            window.repaint()
+            val factory = try {
+                EditorFactory.getInstance()
+            } catch (_: Throwable) {
+                null
+            } ?: return
+            for (editor in factory.allEditors) {
+                if (editor.isDisposed) continue
+                val comp = editor.contentComponent
+                if (comp.isShowing && SwingUtilities.getWindowAncestor(comp) === window) {
+                    comp.repaint()
+                }
+            }
+        }
     }
 }

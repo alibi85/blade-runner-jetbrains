@@ -14,6 +14,7 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.mac.foundation.Foundation
 import com.intellij.ui.mac.foundation.ID
 import com.intellij.ui.mac.foundation.MacUtil
+import io.github.alibi85.bladerunner.ui.BladeRunnerGlowService.Companion.repaintWindowAndEditors
 import java.awt.AWTEvent
 import java.awt.Component
 import java.awt.Container
@@ -944,28 +945,6 @@ class MacEditorP3LayerManager {
             val app = ApplicationManager.getApplication()
             if (app != null && app.isHeadlessEnvironment) return false
             return true
-        }
-
-        /**
-         * Repaints [window] and explicitly invokes `repaint()` on each showing editor's
-         * `contentComponent` inside [window] so GoLand `2026.3`'s `EditorPainterCache`
-         * invalidates cached line-band tiles when `isNativeP3` or glow state changes.
-         */
-        fun repaintWindowAndEditors(window: Window) {
-            if (!window.isDisplayable) return
-            window.repaint()
-            val factory = try {
-                EditorFactory.getInstance()
-            } catch (_: Throwable) {
-                null
-            } ?: return
-            for (editor in factory.allEditors) {
-                if (editor.isDisposed) continue
-                val comp = editor.contentComponent
-                if (comp.isShowing && SwingUtilities.getWindowAncestor(comp) === window) {
-                    comp.repaint()
-                }
-            }
         }
 
         /**

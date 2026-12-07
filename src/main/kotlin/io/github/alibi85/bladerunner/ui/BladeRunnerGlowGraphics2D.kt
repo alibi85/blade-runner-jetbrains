@@ -62,7 +62,7 @@ class BladeRunnerGlowGraphics2D private constructor(
         isSchemeActive: () -> Boolean = isActive,
         componentConfig: GraphicsConfiguration? = null,
         isWideGamut: (GraphicsConfiguration?, GraphicsConfiguration?) -> Boolean =
-            MacDisplayGamutDetector::isWideGamut,
+            DEFAULT_WIDE_GAMUT,
         isNativeP3: Boolean = false,
     ) : this(
         graphics = graphics,
@@ -385,6 +385,15 @@ class BladeRunnerGlowGraphics2D private constructor(
     }
 
     companion object {
+        private val DEFAULT_WIDE_GAMUT: (GraphicsConfiguration?, GraphicsConfiguration?) -> Boolean =
+            { deviceConfig, componentConfig ->
+                if (DisplayP3ColorMapper.isSupportedPlatform) {
+                    MacDisplayGamutDetector.isWideGamut(deviceConfig, componentConfig)
+                } else {
+                    false
+                }
+            }
+
         private const val EDITOR_BG_ARGB: Int = 0xFF141A28.toInt()
         private const val CARET_ROW_ARGB: Int = 0xFF1B2335.toInt()
         private const val DIFF_INSERTED_ARGB: Int = 0xFF16313A.toInt()
@@ -424,7 +433,7 @@ class BladeRunnerGlowGraphics2D private constructor(
             isSchemeActive: () -> Boolean = isActive,
             componentConfig: GraphicsConfiguration? = null,
             isWideGamut: (GraphicsConfiguration?, GraphicsConfiguration?) -> Boolean =
-                MacDisplayGamutDetector::isWideGamut,
+                DEFAULT_WIDE_GAMUT,
             isNativeP3: Boolean = false,
         ): Graphics2D {
             val existing = find(graphics)
