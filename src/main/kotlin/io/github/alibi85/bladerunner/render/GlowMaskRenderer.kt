@@ -37,10 +37,20 @@ object GlowMaskRenderer {
     private const val MAX_POOLED_DIM: Int = 256
     private const val INV_255: Float = 1f / 255f
 
+    // Obsidian moat painted underneath the outer halo (matching MesloGlow v1.300).
+    // Mathematical identity over #141A28 dark editor background while carving crisp
+    // stroke separation on tinted diff backgrounds (#16313A added, #34172E deleted).
+    private const val PAINTED_MOAT_R: Float = 0.050f
+    private const val PAINTED_MOAT_K: Float = 2.25f
+    private const val PAINTED_MOAT_ALPHA: Float = 0.90f
+    private const val MOAT_R: Float = 20f   // 0x14 from #141A28
+    private const val MOAT_G: Float = 26f   // 0x1A from #141A28
+    private const val MOAT_B: Float = 40f   // 0x28 from #141A28
+
     // Plain ThreadLocal storing only JDK-loaded arrays/BufferedImage so AWT-EventQueue-0
     // never strongly retains a PluginClassLoader-loaded value across dynamic unload.
     // Slots: [0]=core, [1]=cloud, [2]=scratch, [3]=moat, [4]=pixels, [5]=premulLut,
-    //        [6]=meta(premulRgb, covW, covH), [7]=coverage, [8]=coverageData
+    //        [6]=meta(premulRgb, covW, covH), [7]=coverage, [8]=coverageData, [9]=paintedMoat
     private const val WS_CORE = 0
     private const val WS_CLOUD = 1
     private const val WS_SCRATCH = 2
@@ -50,6 +60,7 @@ object GlowMaskRenderer {
     private const val WS_META = 6
     private const val WS_COV = 7
     private const val WS_COV_DATA = 8
+    private const val WS_PAINTED_MOAT = 9
 
     private val threadWorkspace = ThreadLocal<Array<Any?>>()
 
@@ -72,6 +83,7 @@ object GlowMaskRenderer {
                 intArrayOf(-1, 64, 64),
                 cov,
                 (cov.raster.dataBuffer as DataBufferInt).data,
+                FloatArray(4096),
             )
             threadWorkspace.set(ws)
         }
@@ -86,7 +98,9 @@ object GlowMaskRenderer {
         if (needMoat) {
             val moat = ws[WS_MOAT] as FloatArray
             if (moat.size < len) {
-                ws[WS_MOAT] = FloatArray(maxOf(len, moat.size * 2))
+                val cap = maxOf(len, moat.size * 2)
+                ws[WS_MOAT] = FloatArray(cap)
+                ws[WS_PAINTED_MOAT] = FloatArray(cap)
             }
         }
         return ws
@@ -266,12 +280,43 @@ object GlowMaskRenderer {
             mYMax = nzMaxY
         }
 
+        val paintedMoatSigma = if (needMoat) maxOf(0.4f, ppemDevicePx * PAINTED_MOAT_R * spreadScale) else 0f
+        val pmR = if (needMoat) GaussianBlur.radius(paintedMoatSigma) else 0
+        val paintedMoat: FloatArray?
+        val pmXMin: Int
+        val pmXMax: Int
+        val pmYMin: Int
+        val pmYMax: Int
+        if (needMoat) {
+            paintedMoat = if (ws != null) ws[WS_PAINTED_MOAT] as FloatArray else FloatArray(len)
+            pmXMin = maxOf(0, nzMinX - pmR)
+            pmXMax = minOf(w, nzMaxX + pmR)
+            pmYMin = maxOf(0, nzMinY - pmR)
+            pmYMax = minOf(h, nzMaxY + pmR)
+            GaussianBlur.separableBounded(
+                core, paintedMoat, scratch, w, h, paintedMoatSigma,
+                nzMinX, nzMaxX, nzMinY, nzMaxY,
+                zeroOutside = false,
+            )
+        } else {
+            paintedMoat = null
+            pmXMin = nzMinX
+            pmXMax = nzMaxX
+            pmYMin = nzMinY
+            pmYMax = nzMaxY
+        }
+
         val gain = tier.outerGain * intensityScale
         val moatK = tier.moatK
-        val lut = if (ws != null) workspacePremulLut(ws, argb and 0xFFFFFF) else IntArray(256).also { fillPremulLut(argb and 0xFFFFFF, it) }
+        val rgb24 = argb and 0xFFFFFF
+        val hr = ((rgb24 ushr 16) and 0xFF).toFloat()
+        val hg = ((rgb24 ushr 8) and 0xFF).toFloat()
+        val hb = (rgb24 and 0xFF).toFloat()
+        val lut = if (ws != null) workspacePremulLut(ws, rgb24) else IntArray(256).also { fillPremulLut(rgb24, it) }
         val pixels = if (ws != null) ws[WS_PIXELS] as IntArray else IntArray(len)
 
-        // Combine halo + premultiply via LUT while tracking the exact non-zero output bounding box.
+        // Combine halo OVER painted obsidian moat (#141A28) while tracking the exact non-zero output bounding box.
+        // Outer pixels (aMoat == 0) take the zero-overhead premultiplied LUT path.
         var tMinX = w
         var tMaxX = 0
         var tMinY = h
@@ -279,34 +324,59 @@ object GlowMaskRenderer {
         for (y in cYMin until cYMax) {
             val row = y * w
             val inMoatY = y in mYMin until mYMax
+            val inPmY = y in pmYMin until pmYMax
             val inCoreY = y in nzMinY until nzMaxY
             for (x in cXMin until cXMax) {
                 val i = row + x
                 var c = cloud[i] * gain
-                if (c > 1f) c = 1f else if (c <= 0f) {
-                    pixels[i] = 0
-                    continue
-                }
+                if (c > 1f) c = 1f else if (c < 0f) c = 0f
                 var halo = c
-                if (moat != null && inMoatY && x in mXMin until mXMax) {
+                if (halo > 0f && moat != null && inMoatY && x in mXMin until mXMax) {
                     val m = moat[i] * moatK
                     if (m >= 1f) {
-                        pixels[i] = 0
-                        continue
+                        halo = 0f
+                    } else if (m > 0f) {
+                        halo *= (1f - m)
                     }
-                    if (m > 0f) halo *= (1f - m)
                 }
-                if (inCoreY && x in nzMinX until nzMaxX) {
+                if (halo > 0f && inCoreY && x in nzMinX until nzMaxX) {
                     val cv = core[i]
                     if (cv > 0f) halo *= (1f - cv)
                 }
-                val alphaByte = (halo * 255f + 0.5f).toInt()
-                if (alphaByte > 0) {
-                    pixels[i] = lut[if (alphaByte > 255) 255 else alphaByte]
-                    if (x < tMinX) tMinX = x
-                    if (x + 1 > tMaxX) tMaxX = x + 1
-                    if (y < tMinY) tMinY = y
-                    if (y + 1 > tMaxY) tMaxY = y + 1
+                val aMoat = if (paintedMoat != null && inPmY && x in pmXMin until pmXMax) {
+                    val pm = paintedMoat[i] * PAINTED_MOAT_K
+                    if (pm >= 1f) PAINTED_MOAT_ALPHA else if (pm > 0f) pm * PAINTED_MOAT_ALPHA else 0f
+                } else {
+                    0f
+                }
+                if (aMoat > 0f) {
+                    val mContrib = aMoat * (1f - halo)
+                    val aOut = halo + mContrib
+                    val alphaByte = (aOut * 255f + 0.5f).toInt()
+                    if (alphaByte > 0) {
+                        val pa = if (alphaByte > 255) 255 else alphaByte
+                        val pr = (hr * halo + MOAT_R * mContrib + 0.5f).toInt().coerceAtMost(pa)
+                        val pg = (hg * halo + MOAT_G * mContrib + 0.5f).toInt().coerceAtMost(pa)
+                        val pb = (hb * halo + MOAT_B * mContrib + 0.5f).toInt().coerceAtMost(pa)
+                        pixels[i] = (pa shl 24) or (pr shl 16) or (pg shl 8) or pb
+                        if (x < tMinX) tMinX = x
+                        if (x + 1 > tMaxX) tMaxX = x + 1
+                        if (y < tMinY) tMinY = y
+                        if (y + 1 > tMaxY) tMaxY = y + 1
+                    } else {
+                        pixels[i] = 0
+                    }
+                } else if (halo > 0f) {
+                    val alphaByte = (halo * 255f + 0.5f).toInt()
+                    if (alphaByte > 0) {
+                        pixels[i] = lut[if (alphaByte > 255) 255 else alphaByte]
+                        if (x < tMinX) tMinX = x
+                        if (x + 1 > tMaxX) tMaxX = x + 1
+                        if (y < tMinY) tMinY = y
+                        if (y + 1 > tMaxY) tMaxY = y + 1
+                    } else {
+                        pixels[i] = 0
+                    }
                 } else {
                     pixels[i] = 0
                 }

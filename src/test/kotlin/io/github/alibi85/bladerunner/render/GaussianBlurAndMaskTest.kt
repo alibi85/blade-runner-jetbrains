@@ -68,6 +68,45 @@ class GaussianBlurAndMaskTest {
     }
 
     @Test
+    fun renderPaintsObsidianMoatUnderHaloForDiffReadability() {
+        val font = Font(Font.MONOSPACED, Font.PLAIN, 14)
+        val frc = FontRenderContext(AffineTransform(), true, true)
+        val gv = font.createGlyphVector(frc, "M")
+        val outline = gv.getGlyphOutline(0)
+
+        val mask = GlowMaskRenderer.render(
+            outline = outline,
+            ppemDevicePx = 28f,
+            tier = GlowTier.WIDEST,
+            argb = 0x65FFBC,
+            sysScale = 2f,
+        )
+        assertNotNull(mask)
+        mask!!
+
+        // At least some pixels inside the moat zone must carry dark obsidian (#141A28) premultiplied RGB
+        // with high alpha (~0.85..0.92), carving stroke separation on tinted diff backgrounds while
+        // remaining an exact identity over #141A28.
+        var obsidianMoatPixels = 0
+        for (y in 0 until mask.height) {
+            for (x in 0 until mask.width) {
+                val argb = mask.image.getRGB(x, y)
+                val a = (argb ushr 24) and 0xFF
+                val r = (argb ushr 16) and 0xFF
+                val g = (argb ushr 8) and 0xFF
+                val b = argb and 0xFF
+                if (a >= 200 && r <= 30 && g <= 40 && b <= 55) {
+                    obsidianMoatPixels++
+                }
+            }
+        }
+        assertTrue(
+            "Expected painted obsidian (#141A28) moat pixels inside glyph stroke zone, got $obsidianMoatPixels",
+            obsidianMoatPixels > 20,
+        )
+    }
+
+    @Test
     fun atlasCachesAndEvictsCleanly() {
         val atlas = GlyphGlowAtlas(maxEntries = 2)
         val font = Font(Font.MONOSPACED, Font.PLAIN, 14)
