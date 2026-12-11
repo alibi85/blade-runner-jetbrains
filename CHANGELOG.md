@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-11
+
+- Calibrated multi-tier selective neon glow down one step across all tiers for sharper readability in dense code and JSON files.
+- Added painted `#141A28` obsidian moat under glyph halos so syntax glow remains crisp over tinted diff and search backgrounds.
+- Replaced amber search match highlights with Ultraviolet (`#332969` / `#7C4DFF`) for matches and Electric Magenta (`#911D5F` / `#FF2090`) for the active match.
+
 ## [1.0.3] - 2026-12-07
 
 - Added editor-scoped native Display P3 rendering on macOS wide-gamut displays while keeping IDE chrome in sRGB and isolating macOS APIs on Linux/Windows.
