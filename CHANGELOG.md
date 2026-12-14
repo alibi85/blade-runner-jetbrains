@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-13
+
+- Dialed `GlowTier` `outerGain` to peak-matched Zed narrow parity (`1.045 / 0.730 / 0.575 / 0.435 / 0.295`) with permanent readability ceiling tests while retaining the painted `#141A28` diff moat.
+- Restored native Darcula search match highlights, updated the caret to off-white (`#E8EEF5`), set the active line number to string cream (`#FCEEA8`), and dimmed deprecated symbols to `#606870`.
+
 ## [1.0.4] - 2026-12-11
 
 - Calibrated multi-tier selective neon glow down one step across all tiers for sharper readability in dense code and JSON files.

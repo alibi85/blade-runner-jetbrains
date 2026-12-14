@@ -27,19 +27,19 @@ object BladeRunnerPalette {
         val outerGain: Float,
     ) {
         /** Functions, methods, headings, tags, JSON/YAML/TOML keys, ANSI green/cyan. */
-        WIDEST(moatR = 0.075f, moatK = 2.25f, outerR = 0.350f, outerGain = 1.450f),
+        WIDEST(moatR = 0.075f, moatK = 2.25f, outerR = 0.350f, outerGain = 1.045f),
 
         /** Keywords, built-ins, booleans, built-in types, numbers, diagnostics, ANSI red/magenta. */
-        STRONG(moatR = 0.080f, moatK = 2.65f, outerR = 0.335f, outerGain = 1.280f),
+        STRONG(moatR = 0.080f, moatK = 2.65f, outerR = 0.335f, outerGain = 0.730f),
 
         /** Custom types, interfaces, modules, labels, active line number, ANSI yellow. */
-        BALANCED(moatR = 0.075f, moatK = 2.80f, outerR = 0.295f, outerGain = 0.980f),
+        BALANCED(moatR = 0.075f, moatK = 2.80f, outerR = 0.295f, outerGain = 0.575f),
 
         /** Italic annotations, decorators, doc tags, and CSS pseudo-selectors. */
-        SUBTLE(moatR = 0.065f, moatK = 2.60f, outerR = 0.255f, outerGain = 0.740f),
+        SUBTLE(moatR = 0.065f, moatK = 2.60f, outerR = 0.255f, outerGain = 0.435f),
 
         /** Operators and brackets. */
-        SHIMMER(moatR = 0.055f, moatK = 1.80f, outerR = 0.190f, outerGain = 0.380f),
+        SHIMMER(moatR = 0.055f, moatK = 1.80f, outerR = 0.190f, outerGain = 0.295f),
     }
 
     const val MAX_OUTER_R: Float = 0.350f

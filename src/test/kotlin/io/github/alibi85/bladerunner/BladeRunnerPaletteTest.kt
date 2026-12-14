@@ -80,4 +80,21 @@ class BladeRunnerPaletteTest {
         assertFalse(BladeRunnerPalette.isBladeRunnerScheme("Islands Dark"))
         assertFalse(BladeRunnerPalette.isBladeRunnerScheme(null))
     }
+
+    @Test
+    fun glowTiersStayWithinPeakMatchedReadabilityCeilings() {
+        val ceilings = mapOf(
+            GlowTier.WIDEST to Triple(0.350f, 1.08f, 2.00f),
+            GlowTier.STRONG to Triple(0.340f, 0.78f, 2.40f),
+            GlowTier.BALANCED to Triple(0.300f, 0.62f, 2.50f),
+            GlowTier.SUBTLE to Triple(0.260f, 0.46f, 2.40f),
+            GlowTier.SHIMMER to Triple(0.200f, 0.32f, 1.70f),
+        )
+        for ((tier, limits) in ceilings) {
+            val (maxOuterR, maxOuterGain, minMoatK) = limits
+            assertTrue("$tier outerR=${tier.outerR} exceeds $maxOuterR", tier.outerR <= maxOuterR)
+            assertTrue("$tier outerGain=${tier.outerGain} exceeds peak-matched ceiling $maxOuterGain", tier.outerGain <= maxOuterGain)
+            assertTrue("$tier moatK=${tier.moatK} fell below sharpening floor $minMoatK", tier.moatK >= minMoatK)
+        }
+    }
 }
