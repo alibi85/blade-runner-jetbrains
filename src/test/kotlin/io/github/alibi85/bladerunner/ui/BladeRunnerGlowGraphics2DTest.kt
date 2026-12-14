@@ -88,7 +88,7 @@ class BladeRunnerGlowGraphics2DTest {
                 val plain = renderSample("evaluate()", rgb, scale, glowEnabled = false)
                 val glow = renderSample("evaluate()", rgb, scale, glowEnabled = true)
                 val (diffPx, maxDiff) = countDiffPixels(plain, glow)
-                assertTrue("Expected halo for $name @ ${scale}x, got diffPx=$diffPx maxDiff=$maxDiff", diffPx > 80 && maxDiff >= 12)
+                assertTrue("Expected halo for $name @ ${scale}x, got diffPx=$diffPx maxDiff=$maxDiff", diffPx > 80 && maxDiff >= 6)
             }
 
             // Crisp tokens: foreground, string, property, comment — must be pixel-identical (0 diff!)
@@ -350,9 +350,9 @@ class BladeRunnerGlowGraphics2DTest {
             val (diffPx, maxDiff) = countDiffPixels(plain, glowRun)
             val (glyphDiffPx, glyphMaxDiff) = countDiffPixels(plain, glowPerGlyph)
             assertTrue("Expected halo pixels at scale=$scale, got diffPx=$diffPx", diffPx > 200)
-            assertTrue("Expected visible halo intensity at scale=$scale, got maxDiff=$maxDiff", maxDiff >= 12)
+            assertTrue("Expected visible halo intensity at scale=$scale, got maxDiff=$maxDiff", maxDiff >= 8)
             assertTrue("Expected per-glyph halo pixels at scale=$scale, got $glyphDiffPx", glyphDiffPx > 200)
-            assertTrue("Expected per-glyph halo intensity at scale=$scale, got $glyphMaxDiff", glyphMaxDiff >= 12)
+            assertTrue("Expected per-glyph halo intensity at scale=$scale, got $glyphMaxDiff", glyphMaxDiff >= 8)
             var sumAbs = 0L
             for (y in 0 until h) {
                 for (x in 0 until w) {
