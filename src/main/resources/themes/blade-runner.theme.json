@@ -109,7 +109,7 @@
     "ComboBox.ArrowButton.disabledIconColor": "Disabled",
     "TextField.background": "Input",
     "TextField.foreground": "Foreground",
-    "TextField.caretForeground": "Cursor",
+    "TextField.caretForeground": "Foreground",
     "TextField.disabledBackground": "Chrome",
     "TextField.inactiveForeground": "Disabled",
     "TextField.selectionBackground": "Selection",

@@ -72,7 +72,7 @@ Works on JetBrains IDEs **2025.3+** built on the Islands Dark UI theme (IntelliJ
 
 ## Also Available For
 
-[Neovim](https://github.com/alibi85/blade-runner.nvim) · [Zed](https://github.com/alibi85/blade-runner-zed) · [VS Code](https://github.com/alibi85/blade-runner-vscode)
+[Neovim](https://github.com/alibi85/blade-runner.nvim) · [Zed](https://github.com/alibi85/blade-runner-zed) · [VS Code](https://github.com/alibi85/blade-runner-vscode) · [Obsidian](https://github.com/alibi85/blade-runner-obsidian)
 
 &nbsp;
 
